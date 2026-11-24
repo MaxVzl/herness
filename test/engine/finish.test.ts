@@ -269,7 +269,7 @@ test('le même faux positif rouge deux fois part au diagnostic', async () => {
   expect(fx.callsOf('agents.ask')[0]!.slice(0, 2)).toEqual(['rdt-1-1', join(pdir(), 'consigne-diagnostic-1.md')])
   const consigne = await readFile(join(pdir(), 'consigne-diagnostic-1.md'), 'utf8')
   expect(consigne).toContain('/l/ko.log')
-  expect(s.blockedReason).toContain('ENVIRONNEMENT')
+  expect(s.blockedReason).toContain('ENVIRONMENT')
   expect(s.blockedReason).toContain('remarque de rdt-1-1')
   expect(s.testDbUp).toBe(false)
   expect(fx.callsOf('run')).toEqual([down()])

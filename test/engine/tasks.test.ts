@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import demo from '../fixtures/demo/config.ts'
 import { Engine } from '../../src/engine/engine.ts'
-import { ASK_TIMEOUT_MS, CONTRADICTS_PLAN, stopAgent } from '../../src/engine/tasks.ts'
+import { ASK_TIMEOUT_MS, CONTRADICTS_PLAN, findingsOf, forbidden, stopAgent } from '../../src/engine/tasks.ts'
 import { postInbox } from '../../src/mission/inbox.ts'
 import { loadState, newState, saveState, type Gate, type MissionState, type TaskState } from '../../src/mission/state.ts'
 import { missionDir, planPath, specPath } from '../../src/paths.ts'
@@ -23,6 +23,16 @@ beforeEach(async () => {
 afterEach(async () => {
   delete process.env.HERNESS_HOME
   await rm(home, { recursive: true, force: true })
+})
+
+test('forbidden names the generated files from the project config', () => {
+  const text = forbidden(demo)
+  expect(text).toContain('editing generated project files')
+  for (const p of demo.forbiddenPaths) expect(text).toContain(`\`${p}\``)
+})
+
+test('findingsOf without a review body says (none)', async () => {
+  expect(await findingsOf(undefined)).toBe('(none)')
 })
 
 const T1 = '### Tâche 1 : Modèle\n\n**Test :** `pnpm test a`\n\nfaire a\n'
@@ -1127,7 +1137,7 @@ test("M2 : arrêt du moteur avant l'enregistrement de l'état (brief déjà ré�
   })
   await mkdir(taskDir(), { recursive: true })
   // Brief réécrit par la tentative interrompue.
-  await writeFile(join(taskDir(), 'brief.md'), `# Brief de tâche\n\n## Reprise\n\n<!-- amendment g1 -->\n\n### Tâche 1 : Modèle\n\n\n\n**Test :** \`pnpm test a\`\n\nfaire a, en gardant le placeholder imposé par le composant de base\n`)
+  await writeFile(join(taskDir(), 'brief.md'), `# Task brief\n\n## Resume\n\n<!-- amendment g1 -->\n\n### Task 1: Modèle\n\n\n\n**Test :** \`pnpm test a\`\n\nfaire a, en gardant le placeholder imposé par le composant de base\n`)
   await eng.tick()
   const s = await loadState('T-1')
   expect(s.appliedAmendments).toEqual(['g1'])
