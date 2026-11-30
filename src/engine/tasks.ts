@@ -232,7 +232,7 @@ export async function askAgent(s: MissionState, e: Effects, h: AskHolder, what: 
     const pane = s.herdr.panes[pending.agent]
     const nudged = pane ? await e.agents.nudge(pending.agent, pane, pending.file, ASK_TIMEOUT_MS[role]) : 'absent'
     if (nudged !== 'absent') {
-      log(s, e, `${what} : consigne de ${pending.agent} restée dans la saisie, Entrée envoyée`)
+      log(s, e, `${what}: brief for ${pending.agent} left in the input, Enter sent`)
       r = nudged
     } else r = 'timeout'
   }

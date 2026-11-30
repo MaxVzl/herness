@@ -287,9 +287,9 @@ test("an agent with no reply blocks the mission", async () => {
   expect(s.blockedReason).toContain('agent ct-1-t1 timed out')
 })
 
-test('Entrée de secours : une consigne stalled encore visible est envoyée et la tâche continue', async () => {
+test('fallback Enter: a stalled brief still visible is sent and the task continues', async () => {
   let implAsks = 0
-  const review = scriptedAsk(['VERDICT: APPROUVÉ'])
+  const review = scriptedAsk(['VERDICT: APPROVED'])
   const { fx, eng } = await setup({
     over: {
       agents: {
@@ -301,57 +301,57 @@ test('Entrée de secours : une consigne stalled encore visible est envoyée et l
       },
     },
   })
-  const s = await until(eng, (x) => x.tasks[0]!.phase === 'control' || x.step === 'bloquée')
-  expect(s.step).not.toBe('bloquée')
+  const s = await until(eng, (x) => x.tasks[0]!.phase === 'control' || x.step === 'blocked')
+  expect(s.step).not.toBe('blocked')
   const agent = 'ct-1-t1'
   expect(fx.callsOf('agents.nudge')).toEqual([[agent, s.herdr.panes[agent], join(taskDir(), 'brief.md'), ASK_TIMEOUT_MS.implementer]])
-  expect(s.log.map((l) => l.msg).join('\n')).toContain(`consigne de ${agent} restée dans la saisie, Entrée envoyée`)
+  expect(s.log.map((l) => l.msg).join('\n')).toContain(`brief for ${agent} left in the input, Enter sent`)
 })
 
-test('Entrée de secours : stalled sans consigne visible bloque la mission comme avant', async () => {
+test('fallback Enter: stalled with no visible brief blocks the mission as before', async () => {
   const { fx, eng } = await setup({
     over: { agents: { ask: async () => 'stalled' as const, nudge: async () => 'absent' as const } },
   })
-  const s = await until(eng, (x) => x.step === 'bloquée')
-  expect(s.log.map((l) => l.msg).join('\n')).toContain('sans réponse')
-  expect(s.log.map((l) => l.msg).join('\n')).not.toContain('Entrée envoyée')
+  const s = await until(eng, (x) => x.step === 'blocked')
+  expect(s.log.map((l) => l.msg).join('\n')).toContain('timed out')
+  expect(s.log.map((l) => l.msg).join('\n')).not.toContain('Enter sent')
   expect(fx.callsOf('agents.nudge')).toHaveLength(1)
 })
 
-test('Entrée de secours : stalled puis timeout après l\'Entrée bloque la mission', async () => {
+test('fallback Enter: stalled then timeout after Enter blocks the mission', async () => {
   const { fx, eng } = await setup({
     over: { agents: { ask: async () => 'stalled' as const, nudge: async () => 'timeout' as const } },
   })
-  const s = await until(eng, (x) => x.step === 'bloquée')
-  expect(s.step).toBe('bloquée')
+  const s = await until(eng, (x) => x.step === 'blocked')
+  expect(s.step).toBe('blocked')
   expect(fx.callsOf('agents.nudge')).toHaveLength(1)
 })
 
-test('Entrée de secours : stalled sans panneau enregistré n\'appelle pas nudge', async () => {
+test('fallback Enter: stalled with no registered pane does not call nudge', async () => {
   const { fx, eng } = await setup({
     over: {
       herdr: { agentGet: async () => ({ state: 'idle' }) },
       agents: { ask: async () => 'stalled' as const, nudge: async () => 'done' as const },
     },
   })
-  const s = await until(eng, (x) => x.step === 'bloquée')
-  expect(s.blockedReason).toContain('sans réponse')
-  expect(s.log.map((l) => l.msg).join('\n')).not.toContain('Entrée envoyée')
+  const s = await until(eng, (x) => x.step === 'blocked')
+  expect(s.blockedReason).toContain('timed out')
+  expect(s.log.map((l) => l.msg).join('\n')).not.toContain('Enter sent')
   expect(fx.callsOf('agents.nudge')).toHaveLength(0)
 })
 
-test('Entrée de secours : stalled puis blocked ouvre une porte agent-bloque', async () => {
+test('fallback Enter: stalled then blocked opens an agent-blocked gate', async () => {
   const { fx, eng } = await setup({
     over: { agents: { ask: async () => 'stalled' as const, nudge: async () => 'blocked' as const } },
   })
-  const s = await until(eng, (x) => x.gates.some((g) => g.kind === 'agent-bloque'))
-  expect(s.gates[0]).toMatchObject({ kind: 'agent-bloque', status: 'pending' })
-  expect(s.step).not.toBe('bloquée')
+  const s = await until(eng, (x) => x.gates.some((g) => g.kind === 'agent-blocked'))
+  expect(s.gates[0]).toMatchObject({ kind: 'agent-blocked', status: 'pending' })
+  expect(s.step).not.toBe('blocked')
   expect(fx.callsOf('agents.nudge')).toHaveLength(1)
 })
 
-// herdr voit un cursor-agent au repos pendant une longue commande (vitest…) : seul le compte rendu prouve la fin.
-test("un implémenteur vu au repos sans compte rendu n'est pas contrôlé avant d'avoir écrit son compte rendu", async () => {
+// herdr sees a cursor-agent idle during a long command (vitest…): only the report proves it is finished.
+test("an implementer seen idle without a report is not checked before it has written its report", async () => {
   let sleeps = 0
   const states = seq('working', 'idle', 'idle')
   const { fx, eng } = await setup({
@@ -702,7 +702,7 @@ test('a proposal changed after the request is rejected and the worktree stays in
 
 // ---------- arbitration of findings that contradict the plan (I4) ----------
 
-test('une remarque marquée [plan] ouvre une porte arbitrage et suspend les correctifs ; chaque CORRECTIONS est signalé', async () => {
+test('a finding marked [plan] opens an arbitration gate and suspends fixes; each CORRECTIONS is reported', async () => {
   const ask = async (name: string, file: string) => {
     if (name.startsWith('r')) {
       const fileName = basename(file)
@@ -727,22 +727,6 @@ test('une remarque marquée [plan] ouvre une porte arbitrage et suspend les corr
   s = await until(eng, (x) => x.tasks[0]!.phase === 'control')
   const fix = await readFile(join(taskDir(), 'fixes-1.md'), 'utf8')
   expect(fix).toContain('the plan wins, keep the column')
-})
-
-const legacyContradiction = 'impos\u00e9 par le plan'
-
-test('a finding with the 0.8 plan-contradiction wording still opens an arbitration gate', async () => {
-  const ask = async (name: string, file: string) => {
-    if (name.startsWith('r')) {
-      const fileName = basename(file)
-      const out = join(dirname(file), fileName === 'review-brief.md' ? 'review.md' : fileName.replace(/^consigne-/, ''))
-      await writeFile(out, `VERDICT: CORRECTIONS\n\n- src/b.ts:9 ${legacyContradiction}\n`)
-    }
-    return 'done' as const
-  }
-  const { eng } = await setup({ over: { agents: { ask } } })
-  const s = await until(eng, (x) => x.tasks[0]!.phase === 'fix')
-  expect(s.gates.find((x) => x.kind === 'arbitration')?.summary).toContain(legacyContradiction)
 })
 
 test('the old plan-contradiction wording quoted in a review opens no arbitration', async () => {

@@ -642,14 +642,14 @@ test('global review: a finding marked [plan] opens an arbitration before the fix
       const fileName = basename(file)
       const out = join(dirname(file), fileName === 'review-brief.md' ? 'review.md' : fileName.replace(/^consigne-/, ''))
       const first = !out.includes('rerevue')
-      await writeFile(out, first ? 'VERDICT: CORRECTIONS\n\n- [plan] src/a.ts:3 incohérent\n' : 'VERDICT: APPROVED\n')
+      await writeFile(out, first ? 'VERDICT: CORRECTIONS\n\n- [plan] src/a.ts:3 inconsistent\n' : 'VERDICT: APPROVED\n')
     }
     return 'done' as const
   }
   const { fx, eng } = await setup({ over: { agents: { ask } } })
   let s = await until(eng, (x) => x.gates.some((g) => g.kind === 'arbitration'))
   const g = s.gates.find((x) => x.kind === 'arbitration')!
-  expect(g.summary).toContain('[plan] src/a.ts:3 incohérent')
+  expect(g.summary).toContain('[plan] src/a.ts:3 inconsistent')
   expect(await eng.tick()).toBe('wait')
   expect(fx.callsOf('agents.start').map((c) => c[0])).toEqual(['rgt-1'])
   await expect(readFile(join(gdir(), 'fixes-1.md'))).rejects.toThrow()
