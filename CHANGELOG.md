@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/MaxVzl/herness/compare/v0.8.2...v0.9.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **passage-anglais:** CLI commands renamed: valider→approve, refuser→reject, reprendre→resume, fermer→close, signaler→report, supprimer→delete, projet→project, mise-a-jour→update, statut→status, voir→show; options --porte→--gate, --redemarrer→--restart, --oui→--yes. Missions started with herness 0.8 or earlier must be finished with that version or closed.
+
+### Code Refactoring
+
+* **passage-anglais:** Passage de herness en anglais ([#42](https://github.com/MaxVzl/herness/issues/42)) ([f485da4](https://github.com/MaxVzl/herness/commit/f485da44e44fdecd6bdadb90cb5a12a94b480a5c))
+
 ## [0.8.2](https://github.com/MaxVzl/herness/compare/v0.8.1...v0.8.2) (2026-11-25)
 
 
