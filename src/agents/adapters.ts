@@ -18,17 +18,17 @@ export interface AgentOptions {
   systemPromptPath?: string;
   sessionId?: string;
   resume?: boolean;
-  /** Obligatoire pour l'orchestrateur (config du projet) ; ignoré des autres rôles. */
+  /** Required for the orchestrator (project config); ignored for the other roles. */
   permissionMode?: PermissionMode;
 }
 
-/** Surface de `Herdr` utilisée ici ; une doublure l'implémente dans les tests. */
+/** Slice of `Herdr` used here; a fake implements it in the tests. */
 export type AgentApi = Pick<Herdr, 'agentStart' | 'agentPrompt' | 'agentWait' | 'agentGet' | 'agentRead' | 'paneSendKeys'>;
 
-/** Dans une règle de permission, `/x` est relatif au projet : un chemin absolu prend `//`. */
+/** In a permission rule, `/x` is relative to the project: an absolute path takes `//`. */
 const absRule = (tool: string, path: string, glob: string): string => `${tool}(/${path}/${glob})`;
 
-/** Relecteur : lecture seule sur le worktree, écriture dans le dossier de mission, `git diff/log/show`. */
+/** Reviewer: read-only on the worktree, write access in the mission directory, `git diff/log/show`. */
 const reviewerArgs = (o: AgentOptions): string[] => [
   '--model', o.model, '--effort', 'high', '--permission-mode', 'dontAsk',
   '--add-dir', o.missionDir,
@@ -37,8 +37,8 @@ const reviewerArgs = (o: AgentOptions): string[] => [
 ];
 
 /**
- * Commandes git en lecture seule ajoutées pour le diagnostiqueur du preflight. Exclues : `git fetch` (écrit des
- * refs), `git branch` (`-D`, `-m`) et `git reflog` avec arguments (`expire`, `delete`), qui écrivent.
+ * Read-only git commands added for the preflight diagnostician. Excluded: `git fetch` (writes
+ * refs), `git branch` (`-D`, `-m`) and `git reflog` with arguments (`expire`, `delete`), which write.
  */
 const DIAGNOSTIC_GIT = [
   'Bash(git rev-parse:*)', 'Bash(git merge-base:*)', 'Bash(git status:*)', 'Bash(git rev-list:*)',
@@ -49,8 +49,8 @@ const DIAGNOSTIC_GIT = [
 export function agentArgs(role: Role, o: AgentOptions): AgentLaunch {
   switch (role) {
     case 'orchestrator': {
-      // Mode de permission fixé par la config du projet : jamais hérité des réglages de l'utilisateur.
-      if (!o.permissionMode) throw new Error("orchestrateur : mode de permission requis (orchestratorPermissionMode)");
+      // Permission mode set by the project config: never inherited from the user's settings.
+      if (!o.permissionMode) throw new Error('orchestrator: permission mode required (orchestratorPermissionMode)');
       const args = ['--model', o.model, '--effort', 'high', '--permission-mode', o.permissionMode];
       if (o.sessionId) args.push(o.resume ? '--resume' : '--session-id', o.sessionId);
       if (o.mcpConfigPath) args.push('--mcp-config', o.mcpConfigPath);
@@ -58,7 +58,7 @@ export function agentArgs(role: Role, o: AgentOptions): AgentLaunch {
       args.push(
         '--add-dir', o.missionDir,
         '--name', `herness-${basename(o.missionDir)}`,
-        '--disallowedTools', 'Bash(herness valider:*)', 'Bash(herness refuser:*)', absRule('Edit', o.missionDir, 'inbox/**'),
+        '--disallowedTools', 'Bash(herness approve:*)', 'Bash(herness reject:*)', absRule('Edit', o.missionDir, 'inbox/**'),
         'Bash(herdr:*)', 'Bash(script:*)', 'Bash(unbuffer:*)',
       );
       return { kind: 'claude', args };
@@ -74,13 +74,13 @@ export function agentArgs(role: Role, o: AgentOptions): AgentLaunch {
 
 const START_TIMEOUT_MS = 90_000;
 
-/** Même garde que `agent prompt --wait` : une activité doit apparaître dans les 5 s, sinon l'Entrée n'a rien lancé. */
+/** Same guard as `agent prompt --wait`: activity must appear within 5 s, otherwise Enter started nothing. */
 const ACTIVITY_GUARD_MS = 5_000;
 const ACTIVITY_POLL_MS = 200;
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const PROMPT_MARK = 'Lis et exécute intégralement le fichier';
+const PROMPT_MARK = 'Read and fully execute the file';
 
 export class AgentRunner {
   constructor(
@@ -93,8 +93,8 @@ export class AgentRunner {
   }
 
   /**
-   * Donne un fichier de consigne à l'agent et attend. Jamais de renvoi à l'aveugle après un délai.
-   * `stalled` rendu tel quel : l'appelant peut tenter `nudge`.
+   * Gives the agent a brief file and waits. Never a blind resend after a delay.
+   * `stalled` is returned as is: the caller may try `nudge`.
    */
   async ask(name: string, promptFile: string, timeoutMs: number): Promise<'done' | 'blocked' | 'timeout' | 'stalled'> {
     const outcome = await this.h.agentPrompt(name, `${PROMPT_MARK} ${promptFile}`, { wait: true, timeoutMs });
@@ -106,8 +106,8 @@ export class AgentRunner {
   }
 
   /**
-   * Jamais de renvoi du texte : une seule Entrée si la consigne est encore visible.
-   * L'attente ne part que si l'agent passe à `working` ou `blocked` pendant la garde ; sinon `timeout`.
+   * Never resends the text: a single Enter if the brief is still visible.
+   * Waiting starts only if the agent turns `working` or `blocked` during the guard; otherwise `timeout`.
    */
   async nudge(name: string, pane: string, promptFile: string, timeoutMs: number): Promise<'done' | 'blocked' | 'timeout' | 'absent'> {
     const tail = await this.h.agentRead(name, 40);
@@ -117,7 +117,7 @@ export class AgentRunner {
     return this.wait(name, timeoutMs);
   }
 
-  /** `working` ou `blocked` observé via `agentGet` dans les ~5 s qui suivent l'Entrée. */
+  /** `working` or `blocked` seen through `agentGet` within ~5 s after Enter. */
   private async sawActivity(name: string): Promise<boolean> {
     const deadline = Date.now() + ACTIVITY_GUARD_MS;
     for (;;) {
@@ -129,7 +129,7 @@ export class AgentRunner {
     }
   }
 
-  /** Attend la fin du travail en cours sans rien envoyer (reprise après un redémarrage du moteur). */
+  /** Waits for the current work to finish without sending anything (resume after an engine restart). */
   async wait(name: string, timeoutMs: number): Promise<'done' | 'blocked' | 'timeout'> {
     const outcome = await this.h.agentWait(name, { until: ['idle', 'done', 'blocked'], timeoutMs });
     return this.settle(name, outcome);
@@ -138,7 +138,7 @@ export class AgentRunner {
   private async note(name: string, outcome: string): Promise<void> {
     const info = await this.h.agentGet(name);
     const tail = await this.h.agentRead(name, 80);
-    this.log(`agent ${name} : ${outcome}, état ${info?.state ?? 'introuvable'}\n${tail}`);
+    this.log(`agent ${name}: ${outcome}, state ${info?.state ?? 'not found'}\n${tail}`);
   }
 
   private async settle(name: string, outcome: string): Promise<'done' | 'blocked' | 'timeout'> {

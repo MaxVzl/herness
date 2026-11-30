@@ -5,35 +5,35 @@ const base = { model: 'm', worktree: '/wt', missionDir: '/home/u/missions/42' };
 const orch = { ...base, permissionMode: 'auto' as const };
 
 describe('agentArgs', () => {
-  it("l'orchestrateur reçoit son serveur MCP, son prompt système et l'interdiction de herness valider", () => {
+  it('the orchestrator receives its MCP server, its system prompt and the ban on herness approve', () => {
     const r = agentArgs('orchestrator', { ...orch, mcpConfigPath: '/m/mcp.json', systemPromptPath: '/m/p.md', sessionId: 'sid-1' });
     expect(r.kind).toBe('claude');
     expect(r.args).toEqual([
       '--model', 'm', '--effort', 'high', '--permission-mode', 'auto', '--session-id', 'sid-1',
       '--mcp-config', '/m/mcp.json', '--append-system-prompt-file', '/m/p.md',
       '--add-dir', '/home/u/missions/42', '--name', 'herness-42',
-      '--disallowedTools', 'Bash(herness valider:*)', 'Bash(herness refuser:*)', 'Edit(//home/u/missions/42/inbox/**)',
+      '--disallowedTools', 'Bash(herness approve:*)', 'Bash(herness reject:*)', 'Edit(//home/u/missions/42/inbox/**)',
       'Bash(herdr:*)', 'Bash(script:*)', 'Bash(unbuffer:*)',
     ]);
   });
 
-  it("l'orchestrateur applique le mode de permission configuré", () => {
+  it('the orchestrator applies the configured permission mode', () => {
     const r = agentArgs('orchestrator', { ...base, permissionMode: 'acceptEdits' });
     expect(r.args[r.args.indexOf('--permission-mode') + 1]).toBe('acceptEdits');
   });
 
-  it("l'orchestrateur sans mode de permission est refusé", () => {
-    expect(() => agentArgs('orchestrator', base)).toThrow('mode de permission');
+  it('the orchestrator without a permission mode is refused', () => {
+    expect(() => agentArgs('orchestrator', base)).toThrow('permission mode');
   });
 
-  it("l'orchestrateur repris utilise --resume avec le même identifiant de session", () => {
+  it('a resumed orchestrator uses --resume with the same session id', () => {
     const r = agentArgs('orchestrator', { ...orch, mcpConfigPath: '/m/mcp.json', systemPromptPath: '/m/p.md', sessionId: 'sid-1', resume: true });
     expect(r.args).toContain('--resume');
     expect(r.args[r.args.indexOf('--resume') + 1]).toBe('sid-1');
     expect(r.args).not.toContain('--session-id');
   });
 
-  it('le relecteur est en dontAsk et ne peut écrire que dans le dossier de mission', () => {
+  it('the reviewer is in dontAsk and can write only in the mission directory', () => {
     const r = agentArgs('reviewer', base);
     expect(r.kind).toBe('claude');
     expect(r.args).toEqual([
@@ -44,7 +44,7 @@ describe('agentArgs', () => {
     ]);
   });
 
-  it('le diagnostiqueur a les droits du relecteur plus git en lecture seule, sans fetch ni branch', () => {
+  it('the diagnostician has the reviewer rights plus read-only git, without fetch or branch', () => {
     const r = agentArgs('diagnostic', base);
     const reviewer = agentArgs('reviewer', base).args;
     expect(r.kind).toBe('claude');
@@ -57,12 +57,12 @@ describe('agentArgs', () => {
     expect(r.args.filter((a) => /^Bash\(git (fetch|branch|checkout|reset)|^Bash\(git reflog:\*\)/.test(a))).toEqual([]);
   });
 
-  it("l'implémenteur est un agent cursor en --force --trust sur le modèle demandé", () => {
+  it('the implementer is a cursor agent with --force --trust on the requested model', () => {
     expect(agentArgs('implementer', { ...base, model: 'grok-4.7-high' })).toEqual({ kind: 'cursor', args: ['--model', 'grok-4.7-high', '--force', '--trust'] });
   });
 });
 
-function fake(outcome: string, state = 'working', tail = 'sortie', waitOutcome = outcome) {
+function fake(outcome: string, state = 'working', tail = 'output', waitOutcome = outcome) {
   const calls: string[] = [];
   const api: AgentApi = {
     agentStart: async (n, k, p, a, t) => void calls.push(`start ${n} ${k} ${p} ${a.join(' ')} ${t}`),
@@ -76,32 +76,32 @@ function fake(outcome: string, state = 'working', tail = 'sortie', waitOutcome =
 }
 
 describe('AgentRunner', () => {
-  it('start lance l\'agent avec ses arguments', async () => {
+  it('start launches the agent with its arguments', async () => {
     const { api, calls } = fake('idle');
     await new AgentRunner(api, () => {}).start('a', 'implementer', 'w:p1', { kind: 'cursor', args: ['--force'] });
     expect(calls[0]).toMatch(/^start a cursor w:p1 --force \d+$/);
   });
 
-  it('ask rend done sur idle et done, blocked sur blocked', async () => {
+  it('ask returns done on idle and done, blocked on blocked', async () => {
     for (const [o, e] of [['idle', 'done'], ['done', 'done'], ['blocked', 'blocked']] as const) {
       const { api, calls } = fake(o);
       expect(await new AgentRunner(api, () => {}).ask('a', '/p/brief.md', 5000)).toBe(e);
-      expect(calls[0]).toBe('prompt a Lis et exécute intégralement le fichier /p/brief.md true 5000');
+      expect(calls[0]).toBe('prompt a Read and fully execute the file /p/brief.md true 5000');
     }
   });
 
-  it('ask rend stalled sans renvoyer le prompt', async () => {
+  it('ask returns stalled without resending the prompt', async () => {
     const { api, calls } = fake('stalled');
     const logs: string[] = [];
     expect(await new AgentRunner(api, (m) => logs.push(m)).ask('a', '/p/brief.md', 5000)).toBe('stalled');
     expect(calls.filter((c) => c.startsWith('prompt'))).toHaveLength(1);
     expect(calls).toContain('get a');
     expect(calls.some((c) => c.startsWith('read a'))).toBe(true);
-    expect(logs.join('\n')).toContain('sortie');
+    expect(logs.join('\n')).toContain('output');
   });
 
-  it('nudge envoie une Entrée quand la consigne est encore dans la saisie, puis attend l\'agent', async () => {
-    const { api, calls } = fake('idle', 'working', '> Lis et exécute intégralement le fichier /p/x/brief.md', 'idle');
+  it('nudge sends Enter when the brief is still in the input, then waits for the agent', async () => {
+    const { api, calls } = fake('idle', 'working', '> Read and fully execute the file /p/x/brief.md', 'idle');
     expect(await new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/x/brief.md', 5000)).toBe('done');
     const keysAt = calls.indexOf('keys w:p1 Enter');
     const waitAt = calls.indexOf('wait a idle,done,blocked 5000');
@@ -110,24 +110,24 @@ describe('AgentRunner', () => {
     expect(calls.some((c) => c.startsWith('prompt'))).toBe(false);
   });
 
-  it('nudge n\'envoie rien quand la consigne n\'est pas visible', async () => {
-    const { api, calls } = fake('idle', 'working', 'autre chose');
+  it('nudge sends nothing when the brief is not visible', async () => {
+    const { api, calls } = fake('idle', 'working', 'something else');
     expect(await new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/x/brief.md', 5000)).toBe('absent');
     expect(calls.some((c) => c.startsWith('keys'))).toBe(false);
     expect(calls.some((c) => c.startsWith('wait'))).toBe(false);
   });
 
-  it('nudge ignore un nom de fichier cité sans la phrase de consigne', async () => {
-    const { api, calls } = fake('idle', 'working', 'sortie précédente : lu brief.md');
+  it('nudge ignores a file name quoted without the brief sentence', async () => {
+    const { api, calls } = fake('idle', 'working', 'previous output: read brief.md');
     expect(await new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/x/brief.md', 5000)).toBe('absent');
     expect(calls.some((c) => c.startsWith('keys'))).toBe(false);
     expect(calls.some((c) => c.startsWith('wait'))).toBe(false);
   });
 
-  it('nudge rend timeout sans appeler wait si l\'agent reste idle après l\'Entrée', async () => {
+  it('nudge returns timeout without calling wait if the agent stays idle after Enter', async () => {
     vi.useFakeTimers();
     try {
-      const { api, calls } = fake('idle', 'idle', '> Lis et exécute intégralement le fichier /p/brief.md', 'done');
+      const { api, calls } = fake('idle', 'idle', '> Read and fully execute the file /p/brief.md', 'done');
       const pending = new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/brief.md', 5000);
       await vi.runAllTimersAsync();
       expect(await pending).toBe('timeout');
@@ -138,11 +138,11 @@ describe('AgentRunner', () => {
     }
   });
 
-  it('nudge attend l\'agent dès qu\'une activité working ou blocked apparaît dans la garde', async () => {
+  it('nudge waits for the agent as soon as working or blocked activity appears within the guard', async () => {
     vi.useFakeTimers();
     try {
       const states = ['idle', 'idle', 'blocked'];
-      const { api, calls } = fake('idle', 'idle', '> Lis et exécute intégralement le fichier /p/brief.md', 'blocked');
+      const { api, calls } = fake('idle', 'idle', '> Read and fully execute the file /p/brief.md', 'blocked');
       api.agentGet = async (n) => (calls.push(`get ${n}`), { state: states.shift() ?? 'blocked' });
       const pending = new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/brief.md', 5000);
       await vi.runAllTimersAsync();
@@ -155,19 +155,19 @@ describe('AgentRunner', () => {
     }
   });
 
-  it('nudge rend timeout si l\'agent reste stalled après l\'Entrée', async () => {
-    const { api, calls } = fake('stalled', 'working', '> Lis et exécute intégralement le fichier /p/brief.md', 'stalled');
+  it('nudge returns timeout if the agent stays stalled after Enter', async () => {
+    const { api, calls } = fake('stalled', 'working', '> Read and fully execute the file /p/brief.md', 'stalled');
     expect(await new AgentRunner(api, () => {}).nudge('a', 'w:p1', '/p/brief.md', 5000)).toBe('timeout');
     expect(calls.filter((c) => c.startsWith('keys'))).toHaveLength(1);
   });
 
-  it('ask traite un état inconnu comme un timeout', async () => {
+  it('ask treats an unknown status as a timeout', async () => {
     const { api, calls } = fake('sent');
     expect(await new AgentRunner(api, () => {}).ask('a', '/p/b.md', 1)).toBe('timeout');
     expect(calls.filter((c) => c.startsWith('prompt'))).toHaveLength(1);
   });
 
-  it('wait attend sans rien envoyer, avec la même correspondance que ask', async () => {
+  it('wait waits without sending anything, with the same mapping as ask', async () => {
     for (const [o, e] of [['idle', 'done'], ['done', 'done'], ['blocked', 'blocked'], ['timeout', 'timeout']] as const) {
       const { api, calls } = fake(o);
       expect(await new AgentRunner(api, () => {}).wait('a', 5000)).toBe(e);
