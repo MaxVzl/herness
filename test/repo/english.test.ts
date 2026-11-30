@@ -6,7 +6,7 @@ import { expect, test } from 'vitest'
 const root = join(import.meta.dirname, '..', '..')
 
 const PREFIXES = ['src/', 'test/', 'bin/', 'projects/', '.github/']
-const EXTRA = new Set(['README.md', 'install.sh', 'package.json'])
+const EXTRA = new Set(['README.md', 'install.sh', 'package.json', '.gitattributes'])
 const SELF = 'test/repo/english.test.ts'
 
 const ACCENTS = /[éèêëàâùûüçôîïœÉÈÊÀÇ]/
