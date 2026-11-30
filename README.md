@@ -43,7 +43,7 @@ When the 0.8 install offers to restart missions, answer no, or have no mission i
 
 Add `language: 'fr'` to the config of francophone projects. A missing value means `'en'`.
 
-To roll back: `herness update --version 0.8.1`. That install offers no restart. It cannot read missions created by this version, and it prints how to restart the missions that older version started.
+To roll back: `herness update --version 0.8.2`. That install offers no restart. It cannot read missions created by this version, and it prints how to restart the missions that older version started.
 
 ### Developing herness
 

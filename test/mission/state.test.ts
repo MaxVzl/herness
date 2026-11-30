@@ -142,7 +142,7 @@ test('saveState writes format 2', async () => {
 
 test('assertResumable rejects a running legacy mission and accepts a finished one or format 2', () => {
   const message = (id: string) =>
-    `mission ${id} was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.1) or close it (herness close ${id})`
+    `mission ${id} was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.2) or close it (herness close ${id})`
 
   for (const step of ['tasks', 'blocked'] as const) {
     const s = newState({ ...init, id: 'LEG-1' })

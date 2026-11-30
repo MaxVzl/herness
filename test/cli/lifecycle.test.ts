@@ -348,7 +348,7 @@ test('engine refuses a legacy running mission without logging it', async () => {
   })
   expect(r.exitCode).toBe(1)
   expect(r.stderr.trim()).toBe(
-    'herness: mission gh12 was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.1) or close it (herness close gh12)',
+    'herness: mission gh12 was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.2) or close it (herness close gh12)',
   )
   expect(await exists(join(home, 'errors.log'))).toBe(false)
 })

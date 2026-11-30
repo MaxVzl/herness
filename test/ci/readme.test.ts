@@ -6,7 +6,7 @@ const readme = await readFile(join(import.meta.dirname, '..', '..', 'README.md')
 
 test('README documents the English commands, MCP tools, example project and 0.8 upgrade', () => {
   expect(readme).toContain('## Upgrading from 0.8')
-  expect(readme).toContain('herness update --version 0.8.1')
+  expect(readme).toContain('herness update --version 0.8.2')
   expect(readme).toContain("language: 'fr'")
   expect(readme).toContain('projects/example')
   expect(readme).toContain('herness approve')

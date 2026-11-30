@@ -140,7 +140,7 @@ test('update lists legacy missions apart and restarts only the others', async ()
   const running = mission('B', 'tasks')
   await update({}, d, listed([running], [legacy]))
   expect(d.lines).toContain(
-    'mission A was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.1) or close it (herness close A)',
+    'mission A was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.2) or close it (herness close A)',
   )
   expect(d.calls).toEqual(['install', 'confirm Restart them on the new version?', 'restart B'])
   expect(d.calls).not.toContain('restart A')

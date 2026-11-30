@@ -278,7 +278,7 @@ export class LegacyMissionError extends Error {}
 export function assertResumable(s: MissionState): void {
   if (isLegacy(s) && !isFinished(s)) {
     throw new LegacyMissionError(
-      `mission ${s.id} was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.1) or close it (herness close ${s.id})`,
+      `mission ${s.id} was created by herness 0.8 or earlier and is still running: finish it with that version (herness update --version 0.8.2) or close it (herness close ${s.id})`,
     )
   }
 }
