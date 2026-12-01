@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/MaxVzl/herness/compare/v0.9.0...v0.9.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **langue-conversation:** Conversation language of the orchestrator ([#46](https://github.com/MaxVzl/herness/issues/46)) ([eeb2f02](https://github.com/MaxVzl/herness/commit/eeb2f02f14dbbed6774abc3cc81fc57833f4f73e))
+
 ## [0.9.0](https://github.com/MaxVzl/herness/compare/v0.8.2...v0.9.0) (2026-11-30)
 
 
