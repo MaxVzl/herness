@@ -62,7 +62,7 @@ export function MissionDetail({ state: s, selectedGate, sentGates = [] }: {
   return (
     <Box flexDirection="column">
       <Text>
-        <Text bold>{`${s.id} · ${s.branch ?? '(no branch)'} · ${s.step}`}</Text>
+        <Text bold>{`${s.id} · ${s.branch ?? '(no branch)'}${s.baseBranch ? ` → ${s.baseBranch}` : ''} · ${s.step}`}</Text>
         {s.paused ? <Text color="yellow">{' · PAUSED'}</Text> : null}
         {s.step === 'blocked' && s.blockedReason ? <Text color="red">{` · ${s.blockedReason}`}</Text> : null}
       </Text>

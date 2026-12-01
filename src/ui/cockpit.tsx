@@ -13,7 +13,7 @@ import { PrCache } from './pr-cache.ts'
 
 /** Cockpit gestures: a mission's gestures, plus starting a new mission. */
 export interface CockpitActions extends MissionActions {
-  startNew(input: string, note?: string): Promise<ActionResult>
+  startNew(input: string, note?: string, base?: string): Promise<ActionResult>
 }
 
 /** What the cockpit uses from the PR cache (injectable for tests). */
@@ -25,6 +25,7 @@ export interface PrLookup {
 const NARROW_COLUMNS = 100
 const NEW_MISSION_LABEL = 'Wrike link, GitHub issue, or text:'
 const NOTE_LABEL = 'Note for the mission (optional)'
+const BASE_LABEL = 'Base branch (optional, empty: main branch)'
 
 const BUCKET_COLOR: Record<Bucket, string | undefined> = {
   decision: 'yellow',
@@ -156,8 +157,8 @@ export function Cockpit({
   const [unreadable, setUnreadable] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [showAll, setShowAll] = useState(false)
-  // `+`: first the request (one line), then an optional note that completes it.
-  const [adding, setAdding] = useState<false | 'line' | { input: string }>(false)
+  // `+`: request, optional note, optional base branch.
+  const [adding, setAdding] = useState<false | 'line' | { input: string } | { input: string; note: string; base: true }>(false)
   const starting = useRef(false)
   const [, bump] = useState(0)
 
@@ -168,7 +169,7 @@ export function Cockpit({
     if (actions) return actions
     const deps = act.realActionDeps(repoPath, log)
     // u/R do not leave the cockpit: `o` is the explicit gesture to open the mission workspace.
-    return { ...missionActions(deps, undefined, { focus: false }), startNew: (input, note) => act.startNew(input, deps, note) }
+    return { ...missionActions(deps, undefined, { focus: false }), startNew: (input, note, base) => act.startNew(input, deps, note, base) }
   }, [actions, repoPath, log])
   const prs = useMemo<PrLookup>(() => prCache ?? new PrCache(), [prCache])
   const read = useMemo(() => load ?? (() => projectMissions(repoPath)), [load, repoPath])
@@ -268,14 +269,15 @@ export function Cockpit({
     setAdding({ input })
   }
 
-  const startNew = (input: string, rawNote: string): void => {
+  const startNew = (input: string, rawNote: string, rawBase: string): void => {
     setAdding(false)
     const note = rawNote.trim()
+    const base = rawBase.trim()
     if (starting.current) return keys.say('start already in progress', false)
     starting.current = true
     keys.say('starting the mission…')
     void acts
-      .startNew(input, note === '' ? undefined : note)
+      .startNew(input, note === '' ? undefined : note, base === '' ? undefined : base)
       .then(
         (r) => keys.say((r.ok && r.lines.length === 0 ? ['mission started'] : resultLines(r)).join('\n'), r.ok),
         (e: unknown) => keys.say(e instanceof Error ? e.message : String(e), false),
@@ -313,12 +315,25 @@ export function Cockpit({
         <Box marginTop={1}>
           {adding === 'line' ? (
             <LineInput label={NEW_MISSION_LABEL} onSubmit={askNote} onCancel={() => setAdding(false)} />
+          ) : adding && 'base' in adding ? (
+            <Box flexDirection="column">
+              <Text color="yellow">{`${BASE_LABEL}: ${adding.input}`}</Text>
+              <LineInput
+                key={`base:${adding.input}`}
+                label={BASE_LABEL}
+                onSubmit={(raw) => startNew(adding.input, adding.note, raw)}
+                onCancel={() => {
+                  setAdding(false)
+                  keys.say('start cancelled')
+                }}
+              />
+            </Box>
           ) : adding ? (
             <Box flexDirection="column">
               <Text color="yellow">{`${NOTE_LABEL}: ${adding.input}`}</Text>
               <NoteInput
                 key={`note:${adding.input}`}
-                onSubmit={(note) => startNew(adding.input, note)}
+                onSubmit={(note) => setAdding({ input: adding.input, note, base: true })}
                 onCancel={() => {
                   setAdding(false)
                   keys.say('start cancelled')

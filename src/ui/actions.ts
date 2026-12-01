@@ -122,7 +122,10 @@ export function open(s: MissionState, d: ActionDeps): Promise<ActionResult> {
   return run(async () => { await d.lifecycle.e.herdr.workspaceFocus(ws) })
 }
 
-export function startNew(input: string, d: ActionDeps, note?: string): Promise<ActionResult> {
+export function startNew(input: string, d: ActionDeps, note?: string, base?: string): Promise<ActionResult> {
+  const opts: { note?: string; base?: string } = {}
+  if (note !== undefined) opts.note = note
+  if (base !== undefined) opts.base = base
   // startMission itself announces "Mission <id> started …".
-  return run(async (out) => { await d.start(input, d.cwd, { ...d.lifecycle, out }, note !== undefined ? { note } : {}) })
+  return run(async (out) => { await d.start(input, d.cwd, { ...d.lifecycle, out }, opts) })
 }

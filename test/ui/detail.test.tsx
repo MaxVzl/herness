@@ -51,6 +51,19 @@ function Harness(props: { state: MissionState; actions: MissionActions; onBack?:
   )
 }
 
+test('the header names the base branch when the mission has one', () => {
+  const s = base()
+  s.branch = 'feat/1-x'
+  s.baseBranch = 'chantier/xyz'
+  const withBase = render(<MissionDetail state={s} />).lastFrame()!
+  expect(withBase).toContain('feat/1-x → chantier/xyz')
+  const plain = base()
+  plain.branch = 'feat/1-x'
+  const without = render(<MissionDetail state={plain} />).lastFrame()!
+  expect(without).toContain('T-1 · feat/1-x · tasks')
+  expect(without).not.toContain('→')
+})
+
 test('MissionDetail highlights the selected gate', () => {
   const s = base()
   openGate(s, 'spec', 'A')
