@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -99,6 +99,12 @@ test('the example config is valid and does not point at a real repo', () => {
   expect(exemple).toMatchObject({ name: 'example', repoPath: '/path/to/your-project', language: 'en' })
   const c = ProjectConfigSchema.parse(exemple)
   expect(c.language).toBe('en')
+})
+
+test('the example config documents conversationLanguage, commented out', async () => {
+  const src = await readFile(join(import.meta.dirname, '..', '..', 'projects', 'example', 'config.ts'), 'utf8')
+  expect(src).toContain("// conversationLanguage: 'fr',")
+  expect(ProjectConfigSchema.parse(exemple).conversationLanguage).toBeUndefined()
 })
 
 test('fill replaces the variables', () => {

@@ -15,3 +15,9 @@ test('language covers agent commits, not the engine commits', () => {
   expect(readme).toMatch(/engine's own commits stay in English/)
   expect(readme).toMatch(/commit messages written by agents/)
 })
+
+test('conversationLanguage is documented: field table and upgrade advice', () => {
+  expect(readme).toContain('| `conversationLanguage` |')
+  expect(readme).toContain("conversationLanguage: 'fr'")
+  expect(readme).toMatch(/follows the user's language/)
+})

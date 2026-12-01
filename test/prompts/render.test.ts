@@ -37,6 +37,11 @@ describe('render', () => {
     })
   }
 
+  it('the init prompt lists conversationLanguage in its field table', async () => {
+    const out = await render('init', full(SETS.init!))
+    expect(out).toContain('| `conversationLanguage` |')
+  })
+
   it('implementation templates end with the report instruction', async () => {
     for (const name of ['brief', 'correction']) {
       const out = await render(name, full(SETS[name]!))
