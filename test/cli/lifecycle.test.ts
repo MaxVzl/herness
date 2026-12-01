@@ -75,6 +75,7 @@ test('dev creates the workspace, saves the state, then starts the engine, dashbo
   const s = await loadState('gh12')
   const wt = join(home, 'projet-demo-worktrees', 'gh12')
   expect(s).toMatchObject({ id: 'gh12', step: 'env', worktree: wt, branch: 'herness/gh12', repoPath: repo, project: 'demo' })
+  expect(s.baseBranch).toBeUndefined()
   expect(s.source).toEqual({ kind: 'github', ref: 'https://github.com/o/r/issues/12' })
   expect(fx.callsOf('git.fetchMain')[0]).toEqual([repo, 'main'])
   expect(fx.herdr.calls).toContain(`worktreeCreate gh12 herness/gh12 origin/main ${wt} ${repo}`)
@@ -157,6 +158,33 @@ test('dev without a note (or an empty note): no note.md and no mention in the pr
   await startMission('https://github.com/o/r/issues/12', repo, d, { note: '   ' })
   expect(await exists(join(missionDir('gh12'), 'note.md'))).toBe(false)
   expect(await readFile(join(missionDir('gh12'), 'orchestrator.md'), 'utf8')).not.toContain("user's note")
+})
+
+test('dev with a base: worktree from origin/<base>, base stored, prompt names it', async () => {
+  const { fx, out, d } = deps()
+  await startMission('https://github.com/o/r/issues/12', repo, d, { base: '  origin/chantier/xyz ' })
+  const s = await loadState('gh12')
+  expect(s.baseBranch).toBe('chantier/xyz')
+  expect(fx.callsOf('git.fetchMain')[0]).toEqual([repo, 'chantier/xyz'])
+  const wt = join(home, 'projet-demo-worktrees', 'gh12')
+  expect(fx.herdr.calls).toContain(`worktreeCreate gh12 herness/gh12 origin/chantier/xyz ${wt} ${repo}`)
+  const prompt = await readFile(join(missionDir('gh12'), 'orchestrator.md'), 'utf8')
+  expect(prompt).toContain('git rebase origin/chantier/xyz')
+  expect(prompt).not.toContain('git rebase origin/main')
+  expect(out.some((l) => l.includes('chantier/xyz'))).toBe(true)
+})
+
+test('dev with a base equal to mainBranch stores nothing', async () => {
+  const { d } = deps()
+  await startMission('https://github.com/o/r/issues/12', repo, d, { base: 'main' })
+  expect((await loadState('gh12')).baseBranch).toBeUndefined()
+})
+
+test('dev with a base missing on origin creates nothing', async () => {
+  const { fx, d } = deps({ git: { fetchMain: async (_r: string, b: string) => { if (b === 'nope') throw new Error("couldn't find remote ref nope") } } })
+  await expect(startMission('https://github.com/o/r/issues/12', repo, d, { base: 'nope' })).rejects.toThrow(/base branch nope.*origin/)
+  expect(await exists(missionDir('gh12'))).toBe(false)
+  expect(fx.herdr.calls).toEqual([])
 })
 
 test('dev refuses a mission id that already exists', async () => {
@@ -419,6 +447,17 @@ test('resumeMission accepts a legacy closed mission', async () => {
   await patch({ step: 'closed' })
   await dropFormat('gh12')
   await expect(resumeMission('gh12', d)).resolves.toBeUndefined()
+})
+
+test('resume of a mission with a base recreates the worktree from origin/<base>', async () => {
+  const { fx, d, s } = await started()
+  await patch({ baseBranch: 'chantier/xyz' })
+  // Engine pane idle (the fake starts it stopped); drop the workspace so resume recreates the worktree.
+  fx.herdr.pane(s.herdr.panes['engine']!).busy = false
+  fx.herdr.workspaces = fx.herdr.workspaces.filter((w) => w.workspaceId !== s.herdr.workspace)
+  const wt = join(home, 'projet-demo-worktrees', 'gh12')
+  await resumeMission('gh12', d)
+  expect(fx.herdr.calls).toContain(`worktreeCreate gh12 herness/gh12 origin/chantier/xyz ${wt} ${repo}`)
 })
 
 test('resume restarts a missing engine, dashboard and orchestrator', async () => {
@@ -695,6 +734,20 @@ test('close keeps the branch when fetch fails', async () => {
   })
   await closeMission('gh12', d)
   expect(branchCalls(fx).del).toEqual([])
+})
+
+test('close measures unpushed commits against the mission base', async () => {
+  const { fx, d, s } = await started({ git: { unpushedCount: async () => 0 } })
+  await patch({ baseBranch: 'chantier/xyz' })
+  await closeMission('gh12', d)
+  expect(fx.callsOf('git.unpushedCount')[0]).toEqual([s.worktree, 'origin/chantier/xyz'])
+})
+
+test('close never deletes the base branch of the mission', async () => {
+  const { fx, d } = await started({ git: { unpushedCount: async () => 0, currentBranch: async () => 'main', localOnlyCommits: async () => 0 } })
+  await patch({ branch: 'chantier/xyz', baseBranch: 'chantier/xyz' })
+  await closeMission('gh12', d)
+  expect(fx.callsOf('git.deleteBranch')).toEqual([])
 })
 
 test('close never deletes the main branch nor the repository\'s current branch', async () => {
