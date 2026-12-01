@@ -94,6 +94,7 @@ test('creates a valid config and an executable prepare script, and does not laun
   expect(d.lines[0]).toContain('config created')
   const src = await readFile(found.file, 'utf8')
   expect(src).toMatch(/commitFormat: .+\n {2}language: "en",/)
+  expect(src).not.toContain('conversationLanguage')
 })
 
 test('repo without package.json: empty preflight, prepare script without install', async () => {

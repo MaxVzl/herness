@@ -13,6 +13,7 @@ herness runs development missions on this repository: each mission works in a fr
 | `branchPrefixes` | Commit type to branch prefix (`feature/<id>-<slug>`…) |
 | `commitFormat` | Format of agent commits. Variables: `{type}`, `{scope}`, `{description}`, `{id}` (mission identifier) |
 | `language` | Language code (`'en'`, `'fr'`…) of the project's specs, plans, commits and PRs |
+| `conversationLanguage` | Optional language code the orchestrator always replies to the user in; absent, it follows the user's language. Ask the user before setting it |
 | `forbiddenPaths` | Globs that agents must never modify (generated files, frozen migrations…) |
 | `forbiddenCommands` | Commands forbidden to agents |
 | `prepare` | Command that prepares a fresh worktree (`{worktree}`): dependencies, `.env`, code generation… It must leave the worktree ready for tests |

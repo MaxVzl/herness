@@ -43,6 +43,8 @@ When the 0.8 install offers to restart missions, answer no, or have no mission i
 
 Add `language: 'fr'` to the config of francophone projects. A missing value means `'en'`.
 
+Add `conversationLanguage: 'fr'` to a project's config to have the orchestrator always reply in French, whatever the project's `language`. Without it, the orchestrator follows the user's language.
+
 To roll back: `herness update --version 0.8.2`. That install offers no restart. It cannot read missions created by this version, and it prints how to restart the missions that older version started.
 
 ### Developing herness
@@ -206,6 +208,7 @@ The file default-exports a plain object, with no import of herness sources: hern
 | `branchPrefixes` | Commit type to branch prefix |
 | `commitFormat` | Commit format, e.g. `{type}({scope}): {description} [{id}]` |
 | `language` | Language code (`'en'`, `'fr'`…) of specs, plans, pull requests, and commit messages written by agents. The engine's own commits stay in English. Default `'en'` |
+| `conversationLanguage` | Optional language code (`'fr'`, `'en'`…) the orchestrator always replies to the user in, independent of `language`. Absent: it follows the user's language. `herness init` does not write it |
 | `forbiddenPaths`, `forbiddenCommands` | Files and commands forbidden to agents |
 | `prepare` | Worktree preparation command (`{worktree}`) |
 | `testDb` | Optional: `up` / `down` of the test database (`{id}`, `{worktree}`) |

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import demo from '../fixtures/demo/config.ts'
 import type { ProjectConfig } from '../../src/config/project.ts'
 import { logHernessError } from '../../src/errlog.ts'
-import { closeMission, deleteMission, missionStatus, reportMissionErrors, resumeMission, startMission, type LifecycleDeps } from '../../src/lifecycle.ts'
+import { closeMission, conversationRule, deleteMission, missionStatus, reportMissionErrors, resumeMission, startMission, type LifecycleDeps } from '../../src/lifecycle.ts'
 import { drainInbox } from '../../src/mission/inbox.ts'
 import { isLegacy, LegacyMissionError, loadState, newState, saveState, type MissionState } from '../../src/mission/state.ts'
 import { missionDir } from '../../src/paths.ts'
@@ -42,6 +42,23 @@ function deps(over: FakeOverrides = {}, extra: Extra = {}) {
 
 // ---------- dev ----------
 
+test('conversationRule with a code: always that language, even after [herness] messages', () => {
+  const rule = conversationRule('fr')
+  expect(rule).toContain('You always reply to the user in the language whose code is `fr`')
+  expect(rule).toContain('including the ones that follow a `[herness]` message')
+  expect(rule).not.toContain('in their language')
+})
+
+test('conversationRule without a code (absent or empty): the user language, never inferred from the prompt or [herness]', () => {
+  for (const code of [undefined, '']) {
+    const rule = conversationRule(code)
+    expect(rule).toContain('You reply to the user in their language')
+    expect(rule).toContain('Never infer it from this prompt or from `[herness]` messages')
+    expect(rule).not.toContain('undefined')
+    expect(rule).not.toContain('``')
+  }
+})
+
 test('dev creates the workspace, saves the state, then starts the engine, dashboard and orchestrator', async () => {
   const { fx, d } = deps({
     forge: { readIssue: async () => ({ title: 'Export CSV', body: 'Il faut exporter.', comments: ['c1', 'c2'] }) },
@@ -52,7 +69,7 @@ test('dev creates the workspace, saves the state, then starts the engine, dashbo
       },
     },
   })
-  cfg = { ...cfg, language: 'fr' }
+  cfg = { ...cfg, language: 'fr', conversationLanguage: 'fr' }
   const id = await startMission('https://github.com/o/r/issues/12', repo, d)
   expect(id).toBe('gh12')
   const s = await loadState('gh12')
@@ -70,6 +87,7 @@ test('dev creates the workspace, saves the state, then starts the engine, dashbo
   expect(request).toContain('c2')
   expect(await exists(join(missionDir('gh12'), 'mcp.json'))).toBe(true)
   const prompt = await readFile(join(missionDir('gh12'), 'orchestrator.md'), 'utf8')
+  expect(prompt).toContain(conversationRule('fr'))
   expect(prompt).toContain('path determined after classification')
   expect(prompt).toContain('docs/superpowers/specs/')
   expect(prompt).toContain('docs/superpowers/plans/')
@@ -121,6 +139,7 @@ test('dev with free text: today\'s id and the request written as given', async (
   expect(id).toBe('20261030-1')
   expect(await readFile(join(missionDir(id), 'request.md'), 'utf8')).toBe('add a CSV export\n')
   expect(await readFile(join(missionDir(id), 'orchestrator.md'), 'utf8')).toContain('a written request (free text)')
+  expect(await readFile(join(missionDir(id), 'orchestrator.md'), 'utf8')).toContain(conversationRule(undefined))
   expect((await loadState(id)).source).toEqual({ kind: 'text', ref: 'add a CSV export' })
 })
 

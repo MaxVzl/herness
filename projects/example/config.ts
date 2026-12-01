@@ -27,6 +27,9 @@ export default {
   commitFormat: '{type}({scope}): {description} [{id}]',
   // Language code ('en', 'fr'…) of this project's specs, plans, commits and PRs.
   language: 'en',
+  // Optional: language code ('fr', 'en'…) the orchestrator always replies to you in.
+  // Absent: it follows the user's language.
+  // conversationLanguage: 'fr',
   // Files agents must never modify (globs).
   forbiddenPaths: ['src/generated/**'],
   // Commands forbidden to agents.
