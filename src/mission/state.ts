@@ -156,6 +156,8 @@ export const MissionStateSchema = z.object({
   createdAt: z.string(),
   worktree: z.string().optional(),
   branch: z.string().optional(),
+  /** Branch the mission starts from and opens its PR towards; absent: the project's `mainBranch`. */
+  baseBranch: z.string().optional(),
   type: z.string().optional(),
   slug: z.string().optional(),
   step: StepSchema,

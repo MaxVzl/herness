@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Role } from '../agents/adapters.ts'
 import { diagnosticName, globalFixerName, globalReviewerName, preflightFixerName } from '../agents/names.ts'
-import { fill, mainRef, type ProjectConfig } from '../config/project.ts'
+import { baseBranch, baseRef, fill, mainRef, type ProjectConfig } from '../config/project.ts'
 import { markDone } from '../herdr/layout.ts'
 import { nextLoopRound } from '../mission/loop.ts'
 import { freshLoops, saveState, type MissionState, type PendingAsk, type PreflightResult, type PreflightState } from '../mission/state.ts'
@@ -136,7 +136,7 @@ async function writeFix(
 /** Re-review by `rg<id>` of the diff since its last reviewed head. */
 async function rereviewAsk(s: MissionState, e: Effects, cfg: ProjectConfig, dir: string, round: number, findings: string): Promise<PendingAsk> {
   const wt = s.worktree as string
-  const base = s.loops.globalReview.reviewedSha ?? (await e.git.mergeBase(wt, mainRef(cfg)))
+  const base = s.loops.globalReview.reviewedSha ?? (await e.git.mergeBase(wt, baseRef(s, cfg)))
   await mkdir(dir, { recursive: true })
   const diffPath = join(dir, `correction-${round}.diff`)
   const head = (await e.git.diffPackage(wt, base, diffPath)).head
@@ -174,7 +174,7 @@ const fixerAgent = (cfg: ProjectConfig, what: string, name: string, pane: string
 const GR = 'global review'
 
 /**
- * Step 8: fresh reviewer `rg<id>` on `merge-base(origin/main)..HEAD`; corrections → fresh implementer
+ * Step 8: fresh reviewer `rg<id>` on `merge-base` of the mission base `..HEAD`; corrections → fresh implementer
  * `cg<id>-<r>` → control → tests of the touched tasks → re-review by `rg<id>`. Approved → `preflight`.
  */
 export async function stepGlobalReview(s: MissionState, e: Effects, cfg: ProjectConfig): Promise<StepResult> {
@@ -197,7 +197,7 @@ export async function stepGlobalReview(s: MissionState, e: Effects, cfg: Project
     case 'fix':
       return globalFix(s, e, cfg)
     case 'control': {
-      const r = await e.git.controlCommits(s.worktree, G.fixBase ?? '', cfg.forbiddenPaths, mainRef(cfg))
+      const r = await e.git.controlCommits(s.worktree, G.fixBase ?? '', cfg.forbiddenPaths, baseRef(s, cfg))
       if (!r.ok && r.code === 'no-commit') {
         const stop = await stopWithoutCommit(s, e, G, GR, join(globalDir(s), 'report.md'))
         if (stop) return stop
@@ -217,7 +217,7 @@ async function globalReview(s: MissionState, e: Effects, cfg: ProjectConfig): Pr
   const dir = globalDir(s)
   const first = async (): Promise<PendingAsk> => {
     await mkdir(dir, { recursive: true })
-    const base = await e.git.mergeBase(wt, mainRef(cfg))
+    const base = await e.git.mergeBase(wt, baseRef(s, cfg))
     const diffPath = join(dir, 'branch.diff')
     const head = (await e.git.diffPackage(wt, base, diffPath)).head
     const out = join(dir, 'review.md')
@@ -288,11 +288,11 @@ async function globalFix(s: MissionState, e: Effects, cfg: ProjectConfig): Promi
 
 /**
  * Tasks whose files overlap the fix; none → all of them. Each command is run only once.
- * Commits from main brought in by the fixer's rebase do not count as part of the fix.
+ * Commits from the mission base brought in by the fixer's rebase do not count as part of the fix.
  */
 async function touchedTasks(s: MissionState, e: Effects, cfg: ProjectConfig, fixBase: string): Promise<MissionState['tasks']> {
   const wt = s.worktree as string
-  const fixed = new Set(await e.git.branchFiles(wt, fixBase, mainRef(cfg)))
+  const fixed = new Set(await e.git.branchFiles(wt, fixBase, baseRef(s, cfg)))
   const touched: MissionState['tasks'] = []
   for (const t of s.tasks) {
     if (!t.baseSha || !t.reviewedSha) continue
@@ -416,11 +416,11 @@ async function preflight(s: MissionState, e: Effects, cfg: ProjectConfig): Promi
     case 'proof':
       return proveOnMain(s, e, cfg)
     case 'gate':
-      return mainGate(s, e)
+      return mainGate(s, e, cfg)
     case 'fix':
       return preflightFix(s, e, cfg)
     case 'control': {
-      const r = await e.git.controlCommits(s.worktree, P.fixBase ?? '', cfg.forbiddenPaths, mainRef(cfg))
+      const r = await e.git.controlCommits(s.worktree, P.fixBase ?? '', cfg.forbiddenPaths, baseRef(s, cfg))
       if (!r.ok && r.code === 'no-commit') {
         const stop = await stopWithoutCommit(s, e, P, PF, join(preflightDir(s), 'report.md'))
         if (stop) return stop
@@ -458,8 +458,8 @@ async function nextCheck(s: MissionState, e: Effects, cfg: ProjectConfig): Promi
     return goto(s, e, 'pr')
   }
   if (!P.fetched) {
-    // The build filters on `...[origin/main]` (R6): origin/main is up to date before the first check of the run.
-    await e.git.fetchMain(wt, cfg.mainBranch)
+    // The build filters on the mission base (R6): the mission base is up to date before the first check of the run.
+    await e.git.fetchMain(wt, baseBranch(s, cfg))
     P.fetched = true
   }
   const r = await e.runInPane(e.herdr, s.herdr.tabs['checks'] as string, wt, `${PF} · ${check.label}`, fill(check.command, vars), logsDir(s))
@@ -470,13 +470,13 @@ async function nextCheck(s: MissionState, e: Effects, cfg: ProjectConfig): Promi
     return 'continue'
   }
   if (P.acceptedRed.includes(check.label)) {
-    P.results.push({ ...result, note: `also red on ${mainRef(cfg)}, PR accepted anyway` })
+    P.results.push({ ...result, note: `also red on ${baseRef(s, cfg)}, PR accepted anyway` })
     P.used = []
     log(s, e, `${PF}: ${check.label} red, already accepted (also red on main)`)
     return 'continue'
   }
   const text = await readFile(r.logPath, 'utf8').catch(() => r.tail)
-  const touched = await e.git.changedFiles(wt, await e.git.mergeBase(wt, mainRef(cfg)))
+  const touched = await e.git.changedFiles(wt, await e.git.mergeBase(wt, baseRef(s, cfg)))
   const fp = findFalsePositive({ label: check.label, log: text }, cfg, touched, P.used)
   if (fp) {
     P.used.push(fp.index)
@@ -513,7 +513,7 @@ async function diagnose(s: MissionState, e: Effects, cfg: ProjectConfig): Promis
     const body = await render('diagnostic', { logPath: f.logPath, outPath: out })
     await writeFile(
       file,
-      `${body}\n## Check\n\n- Label: \`${f.label}\`\n- Command: \`${command}\`\n- Exit code: ${f.exitCode}\n- Branch compared with: \`${mainRef(cfg)}\`\n`,
+      `${body}\n## Check\n\n- Label: \`${f.label}\`\n- Command: \`${command}\`\n- Exit code: ${f.exitCode}\n- Branch compared with: \`${baseRef(s, cfg)}\`\n`,
     )
     return { agent: name, file, out }
   }
@@ -545,7 +545,7 @@ async function diagnosisBrief(s: MissionState, cfg: ProjectConfig, greenOnMain: 
   const f = P.failing!
   return (
     `Red preflight check: "${f.label}" (exit code ${f.exitCode}), full log: ${f.logPath}\n` +
-    (greenOnMain ? `The same check is green on ${mainRef(cfg)}: the cause is in the branch.\n` : '') +
+    (greenOnMain ? `The same check is green on ${baseRef(s, cfg)}: the cause is in the branch.\n` : '') +
     `\nDiagnosis (${P.diagnosis}):\n\n${await findingsOf(P.diagnosis)}`
   )
 }
@@ -565,7 +565,7 @@ async function startFix(s: MissionState, e: Effects, findings: string, failure: 
 }
 
 /**
- * Proof that a red already exists on main: a temporary detached worktree on `origin/<main>`, prepare, test
+ * Proof that a red already exists on the mission base: a temporary detached worktree on that ref, prepare, test
  * database `<id>-main`, then the same command, with `TURBO_FORCE=1` (the turbo cache is shared between worktrees and
  * would replay an old success). Worktree and database are removed whatever happens.
  */
@@ -604,7 +604,7 @@ async function proveOnMain(s: MissionState, e: Effects, cfg: ProjectConfig): Pro
   let failure: string | undefined
   let proof: Awaited<ReturnType<Effects['runInPane']>> | undefined
   try {
-    await e.git.worktreeAddDetached(s.repoPath, path, mainRef(cfg))
+    await e.git.worktreeAddDetached(s.repoPath, path, baseRef(s, cfg))
     const prep = await e.runInPane(e.herdr, tab, path, 'proof on main · prepare', fill(cfg.prepare, vars), logs)
     if (prep.exitCode !== 0) failure = `prepare failed (code ${prep.exitCode}), log: ${prep.logPath}`
     if (!failure && cfg.testDb) {
@@ -621,32 +621,32 @@ async function proveOnMain(s: MissionState, e: Effects, cfg: ProjectConfig): Pro
   if (s.proofDbUp) return blockDbNotDown(s, e, vars.id, downError ?? 'stop not confirmed')
   if (failure || !proof) {
     restartRun(P)
-    return block(s, e, `${PF}: cannot prove on ${mainRef(cfg)} for "${f.label}": ${failure ?? 'no result'}`)
+    return block(s, e, `${PF}: cannot prove on ${baseRef(s, cfg)} for "${f.label}": ${failure ?? 'no result'}`)
   }
   if (proof.exitCode === 0) {
-    log(s, e, `${PF}: ${f.label} green on ${mainRef(cfg)}, red caused by the branch`)
+    log(s, e, `${PF}: ${f.label} green on ${baseRef(s, cfg)}, red caused by the branch`)
     return startFix(s, e, '', await diagnosisBrief(s, cfg, true))
   }
   const g = openGate(
     s,
     'pr-despite-main',
-    `Check "${f.label}" is red on the branch and also on ${mainRef(cfg)} (proof: ${proof.logPath}; branch: ${f.logPath}). ` +
+    `Check "${f.label}" is red on the branch and also on ${baseRef(s, cfg)} (proof: ${proof.logPath}; branch: ${f.logPath}). ` +
       `Open the PR anyway?`,
     P.diagnosis,
   )
   P.gate = g.id
   P.phase = 'gate'
-  log(s, e, `${PF}: ${f.label} also red on ${mainRef(cfg)}, gate ${g.id} (pr-despite-main) open`)
+  log(s, e, `${PF}: ${f.label} also red on ${baseRef(s, cfg)}, gate ${g.id} (pr-despite-main) open`)
   await notify(s, e, `Gate pr-despite-main to approve: "${f.label}" is also red on main`)
   await informOrchestrator(
     s,
     e,
-    `Check "${f.label}" is also red on ${mainRef(cfg)} (diagnosis: ${P.diagnosis}). Gate ${g.id} (pr-despite-main) is open: the user decides whether to open the PR anyway (herness approve|reject ${s.id} --gate ${g.id}).`,
+    `Check "${f.label}" is also red on ${baseRef(s, cfg)} (diagnosis: ${P.diagnosis}). Gate ${g.id} (pr-despite-main) is open: the user decides whether to open the PR anyway (herness approve|reject ${s.id} --gate ${g.id}).`,
   )
   return 'continue'
 }
 
-async function mainGate(s: MissionState, e: Effects): Promise<StepResult> {
+async function mainGate(s: MissionState, e: Effects, cfg: ProjectConfig): Promise<StepResult> {
   const P = s.loops.preflight
   const f = P.failing
   const g = s.gates.find((x) => x.id === P.gate)
@@ -657,7 +657,7 @@ async function mainGate(s: MissionState, e: Effects): Promise<StepResult> {
     return block(s, e, `${PF}: check "${f.label}" also red on main, PR refused by the user${g.note ? ` (${g.note})` : ''}`)
   }
   P.acceptedRed.push(f.label)
-  P.results.push({ label: f.label, exitCode: f.exitCode, durationMs: f.durationMs, logPath: f.logPath, note: `also red on origin/main, PR opened anyway (gate ${g.id})` })
+  P.results.push({ label: f.label, exitCode: f.exitCode, durationMs: f.durationMs, logPath: f.logPath, note: `also red on ${baseRef(s, cfg)}, PR opened anyway (gate ${g.id})` })
   P.used = []
   delete P.failing
   delete P.gate
