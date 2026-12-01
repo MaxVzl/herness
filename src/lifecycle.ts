@@ -144,9 +144,14 @@ export async function startMission(input: string, cwd: string, deps: LifecycleDe
     await e.git.fetchMain(cfg.repoPath, base ?? cfg.mainBranch)
   } catch (err) {
     if (base) {
-      throw new Error(`base branch ${base} not found on origin (git fetch origin ${base} failed): push it first, or check its name`)
+      const cause = err instanceof Error ? err.message : String(err)
+      throw new Error(`base branch ${base} not found on origin (git fetch origin ${base} failed): push it first, or check its name: ${cause}`)
     }
     throw err
+  }
+  // A fetch can succeed without creating refs/remotes/origin/<base> (narrow refspec, or a tag).
+  if (base && !(await e.git.refExists(cfg.repoPath, `origin/${base}`))) {
+    throw new Error(`base branch ${base} not found on origin (git fetch origin ${base} failed): push it first, or check its name`)
   }
   if (base && base !== cfg.mainBranch) s.baseBranch = base
   const branch = `herness/${id}`

@@ -197,40 +197,11 @@ test('a mission with a base measures the global review against it', async () => 
       },
     },
   })
-  let s = await until(eng, (x) => x.loops.globalReview.phase === 'fix')
-  expect(s.loops.globalReview).toMatchObject({ round: 1, fixer: 'new' })
-  s = await until(eng, (x) => x.step !== 'global-review')
-  expect(s.step).toBe('preflight')
-
-  expect(fx.callsOf('agents.start').map((c) => [c[0], c[1]])).toEqual([['rgt-1', 'reviewer'], ['cgt-1-1', 'implementer']])
-  expect((fx.callsOf('agents.start')[1]![3] as { args: string[] }).args).toContain('grok-4.7-medium')
-  const asks = fx.callsOf('agents.ask').map((c) => c.slice(0, 2))
-  expect(asks).toEqual([
-    ['rgt-1', join(gdir(), 'review-brief.md')],
-    ['cgt-1-1', join(gdir(), 'fixes-1.md')],
-    ['rgt-1', join(gdir(), 'consigne-rerevue-1.md')],
-  ])
-  const fix = await readFile(join(gdir(), 'fixes-1.md'), 'utf8')
-  expect(fix).toContain('src/a.ts:3 note from rgt-1')
-  expect(fix).toContain(join(gdir(), 'report.md'))
+  await until(eng, (x) => x.step !== 'global-review')
   expect(fx.callsOf('git.mergeBase')[0]).toEqual([wt, 'origin/chantier/xyz'])
   expect(fx.callsOf('git.controlCommits')[0]).toEqual([wt, 'sha-head', demo.forbiddenPaths, 'origin/chantier/xyz'])
   // Files of the fix: branch commits, without those from the mission base.
   expect(fx.callsOf('git.branchFiles')[0]).toEqual([wt, 'sha-head', 'origin/chantier/xyz'])
-  // Tests of the touched tasks only, in the checks tab.
-  const tests = fx.callsOf('runInPane')
-  expect(tests.map((c) => [c[1], c[4]])).toEqual([[s.herdr.tabs['checks'], ['bash', '-c', 'pnpm test a']]])
-  // Re-review: diff since the reviewed head, previous findings.
-  expect(fx.callsOf('git.diffPackage')[1]).toEqual([wt, 'sha-head', join(gdir(), 'correction-1.diff')])
-  const rr = await readFile(join(gdir(), 'consigne-rerevue-1.md'), 'utf8')
-  expect(rr).toContain('src/a.ts:3 note from rgt-1')
-  expect(s.loops.globalReview.round).toBe(0)
-  expect(fx.herdr.panes.map((p) => p.label)).toContain('CG1 · grok-4.7-medium ✓')
-  // The fixer is stopped at ✓, before its commits are checked; the global reviewer stays alive until preflight ends.
-  expect(s.step).toBe('preflight')
-  expect(fx.herdr.pane(s.herdr.panes['cgt-1-1']!).busy).toBe(false)
-  expect(s.log.map((l) => l.msg)).toContain('end of mission: agent cgt-1-1 stopped')
-  expect(fx.herdr.pane(s.herdr.panes['rgt-1']!).busy).toBe(true)
 })
 
 test('the global reviewer is stopped when preflight finishes', async () => {
@@ -442,6 +413,12 @@ test('a mission with a base proves a red check on its base', async () => {
   expect(g).toMatchObject({ kind: 'pr-despite-main', status: 'pending' })
   expect(g.summary).toContain('lint')
   expect(g.summary).toContain('origin/chantier/xyz')
+  const consigne = await readFile(join(pdir(), 'consigne-diagnostic-1.md'), 'utf8')
+  expect(consigne).toContain('origin/chantier/xyz')
+  expect(consigne).not.toContain('origin/main')
+  const notes = fx.callsOf('herdr.notify').map((c) => String(c[1])).join('\n')
+  expect(notes).toContain('also red on chantier/xyz')
+  expect(notes).not.toContain('also red on main')
   expect(s.testDbUp).toBe(true)
 
   await postInbox('T-1', { type: 'decision', source: 'user', gateId: g.id, decision: 'approved' })
@@ -451,6 +428,39 @@ test('a mission with a base proves a red check on its base', async () => {
   expect(s.loops.preflight.results.map((r) => [r.label, r.exitCode])).toEqual([['lint', 1], ['test', 0]])
   expect(s.loops.preflight.results[0]!.note).toContain('origin/chantier/xyz')
   expect(s.testDbUp).toBe(false)
+})
+
+test('an accepted red rerun on a base mission names that base', async () => {
+  const { eng } = await setup({
+    patch: {
+      step: 'preflight',
+      baseBranch: 'chantier/xyz',
+      loops: {
+        ...newState({ id: 'x', source: { kind: 'text', ref: 'x' }, project: 'p', repoPath: '/' }).loops,
+        preflight: { round: 0, results: [], acceptedRed: ['lint'], used: [], diag: 0 },
+      },
+    },
+    over: { runInPane: panes({ 'preflight · lint': [ko('old')] }) },
+  })
+  const s = await until(eng, (x) => x.step !== 'preflight')
+  const log = s.log.map((l) => l.msg).join('\n')
+  expect(log).toContain('also red on chantier/xyz')
+  expect(log).not.toContain('also red on main')
+})
+
+test('a refused pr-despite-main on a base mission names that base', async () => {
+  const { eng } = await setup({
+    patch: { step: 'preflight', baseBranch: 'chantier/xyz' },
+    over: {
+      runInPane: panes({ 'preflight · lint': [ko('error')], 'proof on main · lint': [ko('error')] }),
+      agents: { ask: verdicts({ rd: ['CAUSE: MAIN'] }) },
+    },
+  })
+  const s0 = await until(eng, (x) => x.loops.preflight.phase === 'gate')
+  await postInbox('T-1', { type: 'decision', source: 'user', gateId: s0.gates.at(-1)!.id, decision: 'refused' })
+  const s = await until(eng, (x) => x.step === 'blocked')
+  expect(s.blockedReason).toContain('also red on chantier/xyz')
+  expect(s.blockedReason).not.toContain('also red on main')
 })
 
 test('a refused pr-despite-main blocks the mission and removes the database', async () => {

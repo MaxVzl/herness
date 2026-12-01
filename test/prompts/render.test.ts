@@ -9,7 +9,7 @@ const SETS: Record<string, string[]> = {
   rereview: ['briefPath', 'reportPath', 'baseSha', 'headSha', 'diffPath', 'constraints', 'findings', 'outPath'],
   correction: ['findings', 'failure', 'forbidden', 'reportPath', 'language'],
   'global-review': ['baseSha', 'headSha', 'diffPath', 'specPath', 'planPath', 'constraints', 'outPath'],
-  diagnostic: ['logPath', 'outPath'],
+  diagnostic: ['logPath', 'outPath', 'baseRef'],
   init: ['repoPath', 'configFile', 'configDir'],
   'pr-body': ['base', 'ticket', 'context', 'changes', 'tests', 'preflight', 'specFile', 'planFile'],
 }

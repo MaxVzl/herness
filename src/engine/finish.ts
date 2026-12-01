@@ -472,7 +472,7 @@ async function nextCheck(s: MissionState, e: Effects, cfg: ProjectConfig): Promi
   if (P.acceptedRed.includes(check.label)) {
     P.results.push({ ...result, note: `also red on ${baseRef(s, cfg)}, PR accepted anyway` })
     P.used = []
-    log(s, e, `${PF}: ${check.label} red, already accepted (also red on main)`)
+    log(s, e, `${PF}: ${check.label} red, already accepted (also red on ${baseBranch(s, cfg)})`)
     return 'continue'
   }
   const text = await readFile(r.logPath, 'utf8').catch(() => r.tail)
@@ -510,7 +510,7 @@ async function diagnose(s: MissionState, e: Effects, cfg: ProjectConfig): Promis
     const out = join(dir, `diagnostic-${n}.md`)
     const file = join(dir, `consigne-diagnostic-${n}.md`)
     const command = cfg.preflight.find((c) => c.label === f.label)?.command.join(' ') ?? '?'
-    const body = await render('diagnostic', { logPath: f.logPath, outPath: out })
+    const body = await render('diagnostic', { logPath: f.logPath, outPath: out, baseRef: baseRef(s, cfg) })
     await writeFile(
       file,
       `${body}\n## Check\n\n- Label: \`${f.label}\`\n- Command: \`${command}\`\n- Exit code: ${f.exitCode}\n- Branch compared with: \`${baseRef(s, cfg)}\`\n`,
@@ -637,7 +637,7 @@ async function proveOnMain(s: MissionState, e: Effects, cfg: ProjectConfig): Pro
   P.gate = g.id
   P.phase = 'gate'
   log(s, e, `${PF}: ${f.label} also red on ${baseRef(s, cfg)}, gate ${g.id} (pr-despite-main) open`)
-  await notify(s, e, `Gate pr-despite-main to approve: "${f.label}" is also red on main`)
+  await notify(s, e, `Gate pr-despite-main to approve: "${f.label}" is also red on ${baseBranch(s, cfg)}`)
   await informOrchestrator(
     s,
     e,
@@ -654,7 +654,7 @@ async function mainGate(s: MissionState, e: Effects, cfg: ProjectConfig): Promis
   if (g.status === 'pending') return 'wait'
   if (g.status === 'refused') {
     restartRun(P)
-    return block(s, e, `${PF}: check "${f.label}" also red on main, PR refused by the user${g.note ? ` (${g.note})` : ''}`)
+    return block(s, e, `${PF}: check "${f.label}" also red on ${baseBranch(s, cfg)}, PR refused by the user${g.note ? ` (${g.note})` : ''}`)
   }
   P.acceptedRed.push(f.label)
   P.results.push({ label: f.label, exitCode: f.exitCode, durationMs: f.durationMs, logPath: f.logPath, note: `also red on ${baseRef(s, cfg)}, PR opened anyway (gate ${g.id})` })

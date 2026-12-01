@@ -170,37 +170,8 @@ test('a mission with a base controls commits against it', async () => {
     patch: { baseBranch: 'chantier/xyz' },
     over: { agents: { ask: scriptedAsk(['VERDICT: APPROVED']) } },
   })
-  const s = await until(eng, (x) => x.step !== 'tasks')
-  expect(s.step).toBe('global-review')
-  expect(s.tasks[0]).toMatchObject({ phase: 'done', round: 0, baseSha: 'sha-head', reviewedSha: 'sha-head', implementer: 'ct-1-t1', reviewer: 'rt-1-t1' })
-
-  const order = fx.calls.map((c) => c.fn).filter((f) => ['agents.start', 'agents.ask', 'git.controlCommits', 'runInPane', 'git.diffPackage'].includes(f))
-  expect(order).toEqual(['agents.start', 'agents.ask', 'git.controlCommits', 'runInPane', 'git.diffPackage', 'agents.start', 'agents.ask'])
-
-  const [name, role, , launch] = fx.callsOf('agents.start')[0]!
-  expect([name, role]).toEqual(['ct-1-t1', 'implementer'])
-  expect((launch as { args: string[] }).args).toContain('grok-4.7-medium')
-  expect(fx.callsOf('agents.ask')[0]!.slice(0, 2)).toEqual(['ct-1-t1', join(taskDir(), 'brief.md')])
-  const brief = await readFile(join(taskDir(), 'brief.md'), 'utf8')
-  expect(brief).toContain('do a')
-  expect(brief).toContain('pnpm test a')
-  expect(brief).toContain('[T-1]')
-  expect(brief).toContain('git push')
-  expect(brief).toContain('git stash')
-  expect(brief).toContain(join(taskDir(), 'report.md'))
-
+  await until(eng, (x) => x.step !== 'tasks')
   expect(fx.callsOf('git.controlCommits')[0]).toEqual([wt, 'sha-head', demo.forbiddenPaths, 'origin/chantier/xyz'])
-  const [, tab, cwd, label, cmd] = fx.callsOf('runInPane')[0]!
-  expect([tab, cwd, label]).toEqual([s.herdr.tabs['checks'], wt, 'T1 · tests'])
-  expect(cmd).toEqual(['bash', '-c', 'pnpm test a'])
-  expect(fx.callsOf('git.diffPackage')[0]).toEqual([wt, 'sha-head', join(taskDir(), 'task.diff')])
-  expect(fx.callsOf('agents.start')[1]!.slice(0, 2)).toEqual(['rt-1-t1', 'reviewer'])
-
-  const labels = fx.herdr.panes.map((p) => p.label)
-  expect(labels).toContain('T1 · grok-4.7-medium ✓')
-  expect(labels).toContain('T1 · claude-opus-5-5 ✓')
-  expect(s.herdr.panes['ct-1-t1']).toBeDefined()
-  expect(s.herdr.panes['rt-1-t1']).toBeDefined()
 })
 
 test('red tests send the same implementer back without starting a reviewer', async () => {

@@ -292,6 +292,7 @@ test('+ during a close is refused; the internal confirmation is never active wit
 
 const NOTE_LABEL = 'Note for the mission (optional)'
 const BASE_LABEL = 'Base branch (optional, empty: main branch)'
+const REQUEST_LABEL = 'Wrike link, GitHub issue, or text:'
 
 test('+ then link then note: startNew receives the note; Esc on the note cancels', async () => {
   const { a, calls } = fakeActions()
@@ -323,7 +324,8 @@ test('+ then link then note: startNew receives the note; Esc on the note cancels
   await waitFor(lastFrame, 'empty base▏')
   stdin.write('\x13')
   await waitFor(lastFrame, BASE_LABEL)
-  expect(lastFrame()).toContain(`${BASE_LABEL}: https://www.wrike.com/open.htm?id=1`)
+  expect(lastFrame()).toContain(`${REQUEST_LABEL} https://www.wrike.com/open.htm?id=1`)
+  expect(lastFrame()).not.toContain(`${BASE_LABEL}: https://www.wrike.com/open.htm?id=1`)
   stdin.write('\r')
   await until(() => calls.length === 1)
   expect(calls).toEqual([['startNew', 'https://www.wrike.com/open.htm?id=1', 'skip the PDF\nempty base']])

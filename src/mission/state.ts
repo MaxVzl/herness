@@ -117,7 +117,7 @@ export const PreflightStateSchema = z.object({
   phase: z.enum(['diagnose', 'proof', 'gate', 'fix', 'control', 'rereview']).optional(),
   /** Head validated by the last full preflight pass: the PR starts only from this head. */
   validatedSha: z.string().optional(),
-  /** `origin/main` fetched for this pass (before the first check). */
+  /** Mission base (`origin/<base>`) fetched for this pass (before the first check). */
   fetched: z.boolean().optional(),
   /** Indexes of false positives already applied to the current check (once each). */
   used: z.array(z.number().int()).default([]),

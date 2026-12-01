@@ -25,6 +25,11 @@ export async function fetchMain(repo: string, mainBranch: string): Promise<void>
   await git(repo, ['fetch', 'origin', mainBranch]);
 }
 
+/** True when `ref` resolves to a commit (`rev-parse --verify --quiet ref^{commit}`). */
+export async function refExists(repo: string, ref: string): Promise<boolean> {
+  return (await git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], false)).exitCode === 0;
+}
+
 /** Updates `origin/<branch>`; fails when the remote branch does not exist or the network is missing. */
 export async function fetchBranch(repo: string, branch: string): Promise<void> {
   await git(repo, ['fetch', 'origin', branch]);

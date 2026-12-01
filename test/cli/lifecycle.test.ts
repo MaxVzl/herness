@@ -183,6 +183,16 @@ test('dev with a base equal to mainBranch stores nothing', async () => {
 test('dev with a base missing on origin creates nothing', async () => {
   const { fx, d } = deps({ git: { fetchMain: async (_r: string, b: string) => { if (b === 'nope') throw new Error("couldn't find remote ref nope") } } })
   await expect(startMission('https://github.com/o/r/issues/12', repo, d, { base: 'nope' })).rejects.toThrow(/base branch nope.*origin/)
+  await expect(startMission('https://github.com/o/r/issues/12', repo, d, { base: 'nope' })).rejects.toThrow(/couldn't find remote ref nope/)
+  expect(await exists(missionDir('gh12'))).toBe(false)
+  expect(fx.herdr.calls).toEqual([])
+})
+
+test('dev with a base whose fetch succeeds but the ref does not resolve creates nothing', async () => {
+  const { fx, d } = deps({ git: { refExists: async () => false } })
+  await expect(startMission('https://github.com/o/r/issues/12', repo, d, { base: 'nope' })).rejects.toThrow(/base branch nope.*origin/)
+  expect(fx.callsOf('git.fetchMain')[0]).toEqual([repo, 'nope'])
+  expect(fx.callsOf('git.refExists')[0]).toEqual([repo, 'origin/nope'])
   expect(await exists(missionDir('gh12'))).toBe(false)
   expect(fx.herdr.calls).toEqual([])
 })

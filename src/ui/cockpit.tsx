@@ -317,7 +317,7 @@ export function Cockpit({
             <LineInput label={NEW_MISSION_LABEL} onSubmit={askNote} onCancel={() => setAdding(false)} />
           ) : adding && 'base' in adding ? (
             <Box flexDirection="column">
-              <Text color="yellow">{`${BASE_LABEL}: ${adding.input}`}</Text>
+              <Text color="yellow">{`${NEW_MISSION_LABEL} ${adding.input}`}</Text>
               <LineInput
                 key={`base:${adding.input}`}
                 label={BASE_LABEL}

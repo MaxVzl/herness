@@ -107,6 +107,7 @@ export function fakeEffects(overrides: FakeOverrides = {}): FakeEffects {
     isClean: async () => false,
     renameBranch: async () => {},
     fetchMain: async () => {},
+    refExists: async () => true,
     fetchBranch: async () => {},
     // Default: no remote branch, the local branch is kept.
     localOnlyCommits: async () => null,
