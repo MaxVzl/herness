@@ -86,6 +86,7 @@ test('stepPr pushes, creates the PR and moves to pr-open', async () => {
   expect(body).toMatch(/lint ✓ \(4 s\)/)
   expect(body).toMatch(/test ✗ \(2 min 05 s\)/)
   expect(body).toContain('already red on main, accepted')
+  expect(body.startsWith('## Ticket')).toBe(true)
   expect(body).toContain(specPath(s))
   expect(body).toContain('docs/superpowers/plans/2026-10-29-T-1-export-csv.md')
   expect(notes(fx).some((n) => n.includes('https://github.com/o/r/pull/1'))).toBe(true)
@@ -190,6 +191,35 @@ test('stepPr returns to preflight when HEAD is not the head validated by preflig
   expect(s.loops.preflight.acceptedRed).toEqual([])
   expect(fx.callsOf('git.push')).toEqual([])
   expect(fx.callsOf('forge.createPr')).toEqual([])
+})
+
+test('stepPr with a base branch: fetch, rebase check, PR and body target that branch', async () => {
+  const { fx, eng } = await setup({ patch: { baseBranch: 'chantier/xyz' }, over: { git: { unpushedCount: async () => 3 } } })
+  await eng.tick()
+  expect((await loadState('T-1')).step).toBe('pr-open')
+  expect(fx.callsOf('git.fetchMain')[0]).toEqual([wt, 'chantier/xyz'])
+  expect(fx.callsOf('git.isAncestor')[0]).toEqual([wt, 'origin/chantier/xyz', 'HEAD'])
+  expect(fx.callsOf('git.unpushedCount')[0]).toEqual([wt, 'origin/chantier/xyz'])
+  const bodyFile = join(missionDir('T-1'), 'pr-body.md')
+  expect(fx.callsOf('forge.createPr')).toEqual([[wt, { base: 'chantier/xyz', title: 'feat(export-csv): Export CSV of the records', bodyFile }]])
+  const body = await readFile(bodyFile, 'utf8')
+  expect(body.split('\n')[0]).toBe('Base branch: `chantier/xyz`')
+  expect(body).toContain('already red on chantier/xyz, accepted')
+})
+
+test('stepPr with a base branch rebases onto it when it moved', async () => {
+  const { fx, eng } = await setup({ patch: { baseBranch: 'chantier/xyz' }, over: { git: { isAncestor: async () => false } } })
+  await eng.tick()
+  expect(fx.callsOf('git.rebaseOnto')[0]).toEqual([wt, 'origin/chantier/xyz'])
+})
+
+test('stepPr refuses when the mission branch is its base branch', async () => {
+  const { fx, eng } = await setup({ patch: { baseBranch: 'feature/T-1-export-csv' } })
+  await eng.tick()
+  const s = await loadState('T-1')
+  expect(s.step).toBe('blocked')
+  expect(s.blockedReason).toMatch(/base branch/)
+  expect(fx.callsOf('git.push')).toEqual([])
 })
 
 test('stepPr refuses to push the main branch or a branch other than the mission branch', async () => {
@@ -343,7 +373,7 @@ test('main moves again after an automatic rebase and its preflight: mission bloc
   s = await loadState('T-1')
   expect(s.step).toBe('blocked')
   expect(s.blockedFrom).toBe('pr')
-  expect(s.blockedReason).toContain('main moved again during preflight; resume the mission to retry')
+  expect(s.blockedReason).toContain('the base branch moved again during preflight; resume the mission to retry')
   expect(fx.callsOf('git.rebaseOnto')).toHaveLength(1)
   expect(fx.callsOf('git.push')).toEqual([])
 

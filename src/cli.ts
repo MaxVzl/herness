@@ -165,10 +165,14 @@ program
   .command('dev <request...>')
   .description('Start a mission: Wrike link, GitHub issue, or free text')
   .option('--note <text>', 'details that complement the request')
-  .action((request: string[], opts: { note?: string }) =>
+  .option('--base <branch>', 'branch the mission starts from and opens its PR towards (default: the project main branch)')
+  .action((request: string[], opts: { note?: string; base?: string }) =>
     lifecycle(async (deps) => {
       const { startMission } = await import('./lifecycle.ts')
-      await startMission(request.join(' '), process.cwd(), deps, opts.note !== undefined ? { note: opts.note } : {})
+      await startMission(request.join(' '), process.cwd(), deps, {
+        ...(opts.note !== undefined ? { note: opts.note } : {}),
+        ...(opts.base !== undefined ? { base: opts.base } : {}),
+      })
     }),
   )
 

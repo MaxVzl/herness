@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from '../../src/exec.js';
 import { access } from 'node:fs/promises';
-import { branchFiles, changedFiles, deleteBranch, fetchBranch, localOnlyCommits, commitFiles, controlCommits, currentBranch, diffPackage, fetchMain, headSha, identity, isAncestor, isClean, mergeBase, push, rebaseOnto, renameBranch, unpushedCount, worktreeAddDetached, worktreeRemove } from '../../src/git/git.js';
+import { branchFiles, changedFiles, deleteBranch, fetchBranch, localOnlyCommits, commitFiles, controlCommits, currentBranch, diffPackage, fetchMain, headSha, identity, isAncestor, isClean, mergeBase, push, rebaseOnto, refExists, renameBranch, unpushedCount, worktreeAddDetached, worktreeRemove } from '../../src/git/git.js';
 
 let dir = '';
 const git = (...a: string[]) => run('git', ['-C', dir, ...a]);
@@ -194,6 +194,11 @@ describe('identity, commitFiles, push, fetchMain', () => {
     const sha = await commitFiles(dir, ['x.txt'], 'docs: x');
     expect(sha).toBe(await headSha(dir));
     expect((await git('status', '--porcelain')).stdout).toBe('?? y.txt');
+  });
+
+  it('refExists is true for a commit and false when the ref does not resolve', async () => {
+    expect(await refExists(dir, 'HEAD')).toBe(true);
+    expect(await refExists(dir, 'origin/nope')).toBe(false);
   });
 
   it('push and fetchMain with a local bare repository', async () => {

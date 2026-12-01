@@ -61,7 +61,7 @@ From a clone: `pnpm install`, then a link under another name than `herness`, for
 | `herness init` | Creates the herness config of the current repository (see "Add a project"), then asks whether to refine it with Claude. On a repository that is already configured, it rewrites nothing and only asks that question. |
 | `herness project` | Prints the config that applies to the current repository (name, file, repository) and checks that it is valid. |
 | `herness cockpit` | Cockpit screen in the current terminal (project of the current directory). Outside an interactive terminal, prints one frame and returns. |
-| `herness dev <request...> [--note <text>]` | Starts a mission: Wrike link, GitHub issue or free text. `--note` adds details that complement the request (written to `note.md`; they win if they contradict the request). Creates the herdr workspace, the worktree and the branch `herness/<id>`, and starts the engine, the dashboard and the orchestrator. |
+| `herness dev <request...> [--note <text>] [--base <branch>]` | Starts a mission: Wrike link, GitHub issue or free text. `--note` adds details that complement the request (written to `note.md`; they win if they contradict the request). `--base <branch>` is the branch the mission starts from, rebases onto and opens its PR towards; it must exist on origin (default: the project `mainBranch`). Creates the herdr workspace, the worktree and the branch `herness/<id>`, and starts the engine, the dashboard and the orchestrator. |
 | `herness resume <id> [--restart]` | Reopens a mission workspace and restarts whatever is no longer running (engine, dashboard, spec and plan viewers, orchestrator). A blocked mission opens a resume gate (`resume-blocked`): once approved, it continues from the blocked step with a fresh round budget. A mission at `pr-open` or `closed` prints its state and restarts nothing. `--restart` stops (double ctrl+c) then restarts the engine, dashboard and viewers even if they are running, and sends nothing to the agents. |
 | `herness update [--version <x.y.z>]` | Installs the latest herness version (or the one requested), then offers to restart running missions on the new code (see "Update"). |
 | `herness status [id]` | State of every mission, or the detail of one mission. |
@@ -140,7 +140,7 @@ Outside herdr, `herness` opens nothing and tells you to run `herness cockpit` in
 | `c` | Close the mission (`herness close`); confirmation, and a second one if work remains |
 | `o` | Open the mission's herdr workspace |
 | `D` | Delete a closed mission (`herness delete`), after confirmation; absent from the `tasks` pane |
-| `+` | New mission: type a Wrike link, a GitHub issue or text, then Enter; then an optional note (several lines, `ctrl+e` opens an editor), `ctrl+s` starts, Esc cancels |
+| `+` | New mission: type a Wrike link, a GitHub issue or text, then Enter; then an optional note (several lines, `ctrl+e` opens an editor), `ctrl+s` submits it; then an optional base branch (empty: the main branch), Enter starts, Esc cancels |
 | `f` | Show or hide finished missions that are hidden |
 | `q` | Quit |
 

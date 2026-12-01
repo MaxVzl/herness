@@ -39,6 +39,12 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
 /** Main ref, always taken from origin. */
 export const mainRef = (cfg: ProjectConfig): string => `origin/${cfg.mainBranch}`
 
+/** Mission base branch, or the project's main branch when the mission has none. */
+export const baseBranch = (s: { baseBranch?: string | undefined }, cfg: ProjectConfig): string => s.baseBranch ?? cfg.mainBranch
+
+/** Remote ref of the mission base. */
+export const baseRef = (s: { baseBranch?: string | undefined }, cfg: ProjectConfig): string => `origin/${baseBranch(s, cfg)}`
+
 // herness package root: herness is launched from the target repository, not from here.
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 

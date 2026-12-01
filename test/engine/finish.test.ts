@@ -182,6 +182,28 @@ test('a global review with corrections starts a fresh implementer, then a re-rev
   expect(fx.herdr.pane(s.herdr.panes['rgt-1']!).busy).toBe(true)
 })
 
+test('a mission with a base measures the global review against it', async () => {
+  const { fx, eng } = await setup({
+    patch: {
+      baseBranch: 'chantier/xyz',
+      tasks: [task({ baseSha: 'b1', reviewedSha: 'h1' }), task({ n: 2, title: 'Export', testCommand: 'pnpm test b', baseSha: 'b2', reviewedSha: 'h2' })],
+    },
+    over: {
+      agents: { ask: verdicts({ rg: ['VERDICT: CORRECTIONS', 'VERDICT: APPROVED'] }) },
+      // The fix touches src/a.ts, which task 1 also touched.
+      git: {
+        changedFiles: async (_wt: string, base: string) => (base === 'b1' ? ['src/a.ts'] : ['src/b.ts']),
+        branchFiles: async () => ['src/a.ts'],
+      },
+    },
+  })
+  await until(eng, (x) => x.step !== 'global-review')
+  expect(fx.callsOf('git.mergeBase')[0]).toEqual([wt, 'origin/chantier/xyz'])
+  expect(fx.callsOf('git.controlCommits')[0]).toEqual([wt, 'sha-head', demo.forbiddenPaths, 'origin/chantier/xyz'])
+  // Files of the fix: branch commits, without those from the mission base.
+  expect(fx.callsOf('git.branchFiles')[0]).toEqual([wt, 'sha-head', 'origin/chantier/xyz'])
+})
+
 test('the global reviewer is stopped when preflight finishes', async () => {
   const { fx, eng } = await setup({ over: { agents: { ask: verdicts({ rg: ['VERDICT: APPROVED'] }) } } })
   const s = await until(eng, (x) => x.step === 'pr')
@@ -357,6 +379,88 @@ test('a proven CAUSE: MAIN opens the pr-despite-main gate and removes the tempor
   expect(s.loops.preflight.results.map((r) => [r.label, r.exitCode])).toEqual([['lint', 1], ['test', 0]])
   expect(s.loops.preflight.results[0]!.note).toContain('main')
   expect(s.testDbUp).toBe(false)
+})
+
+test('a mission with a base proves a red check on its base', async () => {
+  const { fx, eng } = await setup({
+    patch: { step: 'preflight', baseBranch: 'chantier/xyz' },
+    over: {
+      runInPane: panes({ 'preflight · lint': [ko('old lint error')], 'proof on main · lint': [ko('old lint error')] }),
+      agents: { ask: verdicts({ rd: ['CAUSE: MAIN'] }) },
+    },
+  })
+  let s = await until(eng, (x) => x.loops.preflight.phase === 'gate')
+  const repo = join(home, 'repo')
+  expect(fx.callsOf('git.fetchMain')[0]).toEqual([wt, 'chantier/xyz'])
+  expect(fx.callsOf('git.worktreeAddDetached')).toEqual([[repo, MAIN_WT(), 'origin/chantier/xyz']])
+  expect(fx.callsOf('git.mergeBase')).toContainEqual([wt, 'origin/chantier/xyz'])
+  expect(fx.callsOf('git.worktreeRemove')).toEqual([[repo, MAIN_WT()]])
+  const proof = fx.callsOf('runInPane').filter((c) => String(c[3]).startsWith('proof on main'))
+  expect(proof.map((c) => [c[1], c[2], c[3], c[4]])).toEqual([
+    [s.herdr.tabs['process'], MAIN_WT(), 'proof on main · prepare', [demo.prepare[0], MAIN_WT()]],
+    [s.herdr.tabs['process'], MAIN_WT(), 'proof on main · test database', [demo.testDb!.up[0], 'up', 'T-1-main', MAIN_WT()]],
+    // The turbo cache is shared between worktrees and would replay an old success.
+    [s.herdr.tabs['process'], MAIN_WT(), 'proof on main · lint', ['env', 'TURBO_FORCE=1', 'pnpm', 'lint']],
+    [s.herdr.tabs['process'], wt, 'proof on main · stop database', [demo.testDb!.down[0], 'down', 'T-1-main', MAIN_WT()]],
+  ])
+  // The branch check is not forced: only the replay on main bypasses the turbo cache.
+  const branch = fx.callsOf('runInPane').filter((c) => c[3] === 'preflight · lint')
+  expect(branch.map((c) => c[4])).toEqual([['pnpm', 'lint']])
+  // The proof database is stopped before the worktree is removed.
+  const order = fx.calls.map((c) => (c.fn === 'runInPane' ? String(c.args[3]) : c.fn)).filter((f) => f === 'proof on main · stop database' || f === 'git.worktreeRemove')
+  expect(order).toEqual(['proof on main · stop database', 'git.worktreeRemove'])
+  const g = s.gates.at(-1)!
+  expect(g).toMatchObject({ kind: 'pr-despite-main', status: 'pending' })
+  expect(g.summary).toContain('lint')
+  expect(g.summary).toContain('origin/chantier/xyz')
+  const consigne = await readFile(join(pdir(), 'consigne-diagnostic-1.md'), 'utf8')
+  expect(consigne).toContain('origin/chantier/xyz')
+  expect(consigne).not.toContain('origin/main')
+  const notes = fx.callsOf('herdr.notify').map((c) => String(c[1])).join('\n')
+  expect(notes).toContain('also red on chantier/xyz')
+  expect(notes).not.toContain('also red on main')
+  expect(s.testDbUp).toBe(true)
+
+  await postInbox('T-1', { type: 'decision', source: 'user', gateId: g.id, decision: 'approved' })
+  s = await until(eng, (x) => x.step !== 'preflight')
+  expect(s.step).toBe('pr')
+  expect(s.loops.preflight.acceptedRed).toEqual(['lint'])
+  expect(s.loops.preflight.results.map((r) => [r.label, r.exitCode])).toEqual([['lint', 1], ['test', 0]])
+  expect(s.loops.preflight.results[0]!.note).toContain('origin/chantier/xyz')
+  expect(s.testDbUp).toBe(false)
+})
+
+test('an accepted red rerun on a base mission names that base', async () => {
+  const { eng } = await setup({
+    patch: {
+      step: 'preflight',
+      baseBranch: 'chantier/xyz',
+      loops: {
+        ...newState({ id: 'x', source: { kind: 'text', ref: 'x' }, project: 'p', repoPath: '/' }).loops,
+        preflight: { round: 0, results: [], acceptedRed: ['lint'], used: [], diag: 0 },
+      },
+    },
+    over: { runInPane: panes({ 'preflight · lint': [ko('old')] }) },
+  })
+  const s = await until(eng, (x) => x.step !== 'preflight')
+  const log = s.log.map((l) => l.msg).join('\n')
+  expect(log).toContain('also red on chantier/xyz')
+  expect(log).not.toContain('also red on main')
+})
+
+test('a refused pr-despite-main on a base mission names that base', async () => {
+  const { eng } = await setup({
+    patch: { step: 'preflight', baseBranch: 'chantier/xyz' },
+    over: {
+      runInPane: panes({ 'preflight · lint': [ko('error')], 'proof on main · lint': [ko('error')] }),
+      agents: { ask: verdicts({ rd: ['CAUSE: MAIN'] }) },
+    },
+  })
+  const s0 = await until(eng, (x) => x.loops.preflight.phase === 'gate')
+  await postInbox('T-1', { type: 'decision', source: 'user', gateId: s0.gates.at(-1)!.id, decision: 'refused' })
+  const s = await until(eng, (x) => x.step === 'blocked')
+  expect(s.blockedReason).toContain('also red on chantier/xyz')
+  expect(s.blockedReason).not.toContain('also red on main')
 })
 
 test('a refused pr-despite-main blocks the mission and removes the database', async () => {

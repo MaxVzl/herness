@@ -138,3 +138,11 @@ test('startNew forwards the note to startMission', async () => {
   await startNew('link', d)
   expect(seen).toEqual([['link', 'detail'], ['link', undefined]])
 })
+
+test('startNew forwards a base, and a note without a base stays { note }', async () => {
+  const seen: unknown[] = []
+  const d = mk({ start: (async (_input: string, _cwd: string, _deps: unknown, o: { note?: string; base?: string }) => { seen.push(o); return 'm1' }) as never })
+  await startNew('x', d, undefined, 'chantier/xyz')
+  await startNew('x', d, 'detail')
+  expect(seen).toEqual([{ base: 'chantier/xyz' }, { note: 'detail' }])
+})

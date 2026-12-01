@@ -3,7 +3,7 @@ import { access, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { agentArgs } from './agents/adapters.ts'
 import { orchestratorName } from './agents/names.ts'
-import { loadProjectConfig, mainRef, type ProjectConfig } from './config/project.ts'
+import { baseBranch, baseRef, loadProjectConfig, type ProjectConfig } from './config/project.ts'
 import type { Effects } from './engine/effects.ts'
 import { proofDbDown, testDbDown } from './engine/engine.ts'
 import { checkEnv } from './engine/envcheck.ts'
@@ -74,7 +74,7 @@ async function orchestratorPrompt(s: MissionState, d: Request, hasNote: boolean,
     specPath: pattern('specs'),
     planPath: pattern('plans'),
     missionDir: missionDir(s.id),
-    mainBranch: cfg.mainBranch,
+    mainBranch: baseBranch(s, cfg),
     preflight: cfg.preflight.length
       ? cfg.preflight.map((p) => `  - ${p.label}: \`${p.command.join(' ')}\``).join('\n')
       : '  - (no preflight step in the project config)',
@@ -117,10 +117,11 @@ function applySpace(s: MissionState, space: MissionSpace): void {
 }
 
 /**
- * `herness dev <request> [--note]`: creates the mission (herdr workspace, worktree, state) and starts the engine,
+ * `herness dev <request> [--note] [--base]`: creates the mission (herdr workspace, worktree, state) and starts the engine,
  * dashboard and orchestrator. The note complements the request (extra detail on top of a Wrike link, for example).
+ * `--base` is the branch the mission starts from and opens its PR towards (default: the project main branch).
  */
-export async function startMission(input: string, cwd: string, deps: LifecycleDeps, opts: { note?: string } = {}): Promise<string> {
+export async function startMission(input: string, cwd: string, deps: LifecycleDeps, opts: { note?: string; base?: string } = {}): Promise<string> {
   const { e } = deps
   const out = deps.out ?? console.log
   const cfg = await (deps.loadConfig ?? loadProjectConfig)(cwd)
@@ -136,13 +137,29 @@ export async function startMission(input: string, cwd: string, deps: LifecycleDe
 
   // Read before creating anything: an unreadable issue must not leave a half-started mission behind.
   const request = await requestText(d, e)
-  await e.git.fetchMain(cfg.repoPath, cfg.mainBranch)
+  // Trim, strip one leading `origin/`; empty means the project main branch.
+  const given = opts.base?.trim().replace(/^origin\//, '') ?? ''
+  const base = given === '' ? undefined : given
+  try {
+    await e.git.fetchMain(cfg.repoPath, base ?? cfg.mainBranch)
+  } catch (err) {
+    if (base) {
+      const cause = err instanceof Error ? err.message : String(err)
+      throw new Error(`base branch ${base} not found on origin (git fetch origin ${base} failed): push it first, or check its name: ${cause}`)
+    }
+    throw err
+  }
+  // A fetch can succeed without creating refs/remotes/origin/<base> (narrow refspec, or a tag).
+  if (base && !(await e.git.refExists(cfg.repoPath, `origin/${base}`))) {
+    throw new Error(`base branch ${base} not found on origin (git fetch origin ${base} failed): push it first, or check its name`)
+  }
+  if (base && base !== cfg.mainBranch) s.baseBranch = base
   const branch = `herness/${id}`
   const space = await createMissionSpace(e.herdr, {
     projectCwd: cfg.repoPath,
     id,
     branch,
-    base: mainRef(cfg),
+    base: baseRef(s, cfg),
     worktreePath: worktreePath(cfg.repoPath, id),
   })
   applySpace(s, space)
@@ -164,7 +181,7 @@ export async function startMission(input: string, cwd: string, deps: LifecycleDe
   await startOrchestrator(s, e, cfg, space.panes.orchestrator, false)
   await openOrchestrator(id, e, orchestratorName(id))
   await e.herdr.tabFocus(space.tabs.master)
-  out(`Mission ${id} started: herdr workspace "${id}", worktree ${space.worktree}`)
+  out(`Mission ${id} started: herdr workspace "${id}", worktree ${space.worktree}${s.baseBranch ? `, base ${s.baseBranch}` : ''}`)
   return id
 }
 
@@ -197,7 +214,7 @@ export async function resumeMission(id: string, deps: LifecycleDeps, opts: { res
     projectCwd: s.repoPath,
     id,
     branch: s.branch ?? `herness/${id}`,
-    base: mainRef(cfg),
+    base: baseRef(s, cfg),
     worktreePath: s.worktree ?? worktreePath(s.repoPath, id),
   })
 
@@ -281,12 +298,12 @@ async function stopEngine(s: MissionState, e: Effects, out: (l: string) => void,
 
 /**
  * Deletes the mission's local branch when all of its content is already on `origin/<branch>` (never the main
- * branch, nor the branch checked out in the repository; never the remote branch or the PR). On any doubt it is
- * kept; an error does not prevent closing. Returns true when the branch was deleted.
+ * branch nor the mission base, nor the branch checked out in the repository; never the remote branch or the PR).
+ * On any doubt it is kept; an error does not prevent closing. Returns true when the branch was deleted.
  */
 async function cleanBranch(s: MissionState, e: Effects, cfg: ProjectConfig, out: (l: string) => void): Promise<boolean> {
   const b = s.branch
-  if (!b || b === cfg.mainBranch) return false
+  if (!b || b === cfg.mainBranch || b === s.baseBranch) return false
   try {
     if ((await e.git.currentBranch(s.repoPath)) === b) return false
     try {
@@ -349,7 +366,7 @@ export async function closeMission(id: string, deps: LifecycleDeps, opts: { repo
   const risks: string[] = []
   if (first.worktree && (!closed || wtLeft)) {
     try {
-      const n = await e.git.unpushedCount(first.worktree, mainRef(cfg))
+      const n = await e.git.unpushedCount(first.worktree, baseRef(first, cfg))
       if (n > 0) risks.push(`${n} unpushed commit(s) on ${first.branch ?? first.worktree}`)
       if (!(await e.git.isClean(first.worktree, '.'))) risks.push(`uncommitted changes in ${first.worktree}`)
     } catch (err) {

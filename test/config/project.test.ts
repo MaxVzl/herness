@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import exemple from '../../projects/example/config.ts'
 import demo from '../fixtures/demo/config.ts'
-import { fill, loadProjectConfig, projectDirs, ProjectConfigSchema } from '../../src/config/project.ts'
+import { baseBranch, baseRef, fill, loadProjectConfig, projectDirs, ProjectConfigSchema } from '../../src/config/project.ts'
 
 let dir: string
 let repo: string
@@ -74,6 +74,14 @@ test("language keeps a given value ('fr')", () => {
 test('conversationLanguage is optional, with no default', () => {
   expect(ProjectConfigSchema.parse(demo).conversationLanguage).toBeUndefined()
   expect(ProjectConfigSchema.parse({ ...demo, conversationLanguage: 'fr' }).conversationLanguage).toBe('fr')
+})
+
+test('baseBranch / baseRef: the mission base, or mainBranch when absent', () => {
+  const cfg = { ...demo, mainBranch: 'main' }
+  expect(baseBranch({}, cfg)).toBe('main')
+  expect(baseRef({}, cfg)).toBe('origin/main')
+  expect(baseBranch({ baseBranch: 'chantier/xyz' }, cfg)).toBe('chantier/xyz')
+  expect(baseRef({ baseBranch: 'chantier/xyz' }, cfg)).toBe('origin/chantier/xyz')
 })
 
 test('no project: the message lists the folders searched', async () => {

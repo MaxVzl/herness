@@ -165,6 +165,15 @@ test('a green approved task goes through implement, control, test, review, then 
   expect(s.herdr.panes['rt-1-t1']).toBeDefined()
 })
 
+test('a mission with a base controls commits against it', async () => {
+  const { fx, eng } = await setup({
+    patch: { baseBranch: 'chantier/xyz' },
+    over: { agents: { ask: scriptedAsk(['VERDICT: APPROVED']) } },
+  })
+  await until(eng, (x) => x.step !== 'tasks')
+  expect(fx.callsOf('git.controlCommits')[0]).toEqual([wt, 'sha-head', demo.forbiddenPaths, 'origin/chantier/xyz'])
+})
+
 test('red tests send the same implementer back without starting a reviewer', async () => {
   const { fx, eng } = await setup({ over: { runInPane: seq(red, green) as never, agents: { ask: scriptedAsk(['VERDICT: APPROVED']) } } })
   let s = await until(eng, (x) => x.tasks[0]!.phase === 'fix')

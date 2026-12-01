@@ -46,7 +46,13 @@ function fakeActions(over: Partial<CockpitActions> = {}) {
     close: async (id) => { calls.push(['close', id]); return done() },
     remove: async (id) => { calls.push(['remove', id]); return done() },
     open: async (s) => { calls.push(['open', s.id]); return done() },
-    startNew: async (input, note) => { calls.push(note === undefined ? ['startNew', input] : ['startNew', input, note]); return done() },
+    startNew: async (input, note, base) => {
+      const row: unknown[] = ['startNew', input]
+      if (note !== undefined || base !== undefined) row.push(note)
+      if (base !== undefined) row.push(base)
+      calls.push(row)
+      return done()
+    },
     ...over,
   }
   return { a, calls }
@@ -209,6 +215,8 @@ test('+ then text then Enter calls startNew and shows its error', async () => {
   stdin.write('\r')
   await waitFor(lastFrame, NOTE_LABEL)
   stdin.write('\x13')
+  await waitFor(lastFrame, BASE_LABEL)
+  stdin.write('\r')
   await until(() => calls.length === 1)
   await waitFor(lastFrame, 'mission already exists')
   await waitGone(lastFrame, 'Wrike link, GitHub issue, or text:')
@@ -233,6 +241,8 @@ test('a startNew failure keeps the KO lines and the final error', async () => {
   stdin.write('\r')
   await waitFor(lastFrame, NOTE_LABEL)
   stdin.write('\x13')
+  await waitFor(lastFrame, BASE_LABEL)
+  stdin.write('\r')
   await waitFor(lastFrame, 'incomplete environment')
   expect(lastFrame()).toContain('KO gh: not connected')
   expect(lastFrame()).toContain('incomplete environment')
@@ -281,6 +291,8 @@ test('+ during a close is refused; the internal confirmation is never active wit
 })
 
 const NOTE_LABEL = 'Note for the mission (optional)'
+const BASE_LABEL = 'Base branch (optional, empty: main branch)'
+const REQUEST_LABEL = 'Wrike link, GitHub issue, or text:'
 
 test('+ then link then note: startNew receives the note; Esc on the note cancels', async () => {
   const { a, calls } = fakeActions()
@@ -311,9 +323,55 @@ test('+ then link then note: startNew receives the note; Esc on the note cancels
   stdin.write('empty base')
   await waitFor(lastFrame, 'empty base▏')
   stdin.write('\x13')
+  await waitFor(lastFrame, BASE_LABEL)
+  expect(lastFrame()).toContain(`${REQUEST_LABEL} https://www.wrike.com/open.htm?id=1`)
+  expect(lastFrame()).not.toContain(`${BASE_LABEL}: https://www.wrike.com/open.htm?id=1`)
+  stdin.write('\r')
   await until(() => calls.length === 1)
   expect(calls).toEqual([['startNew', 'https://www.wrike.com/open.htm?id=1', 'skip the PDF\nempty base']])
   await waitGone(lastFrame, NOTE_LABEL)
+  await waitGone(lastFrame, BASE_LABEL)
+})
+
+test('+ then link, empty note, then a base: startNew receives the base', async () => {
+  const { a, calls } = fakeActions()
+  const { stdin, lastFrame } = render(
+    <Cockpit repoPath="/r" name="demo" load={async () => []} actions={a} prCache={fakePrCache().cache} columns={140} />,
+  )
+  await waitFor(lastFrame, 'no missions')
+  stdin.write('+')
+  await waitFor(lastFrame, 'Wrike link')
+  stdin.write('https://www.wrike.com/open.htm?id=1')
+  await waitFor(lastFrame, 'id=1▏')
+  stdin.write('\r')
+  await waitFor(lastFrame, NOTE_LABEL)
+  stdin.write('\x13')
+  await waitFor(lastFrame, BASE_LABEL)
+  stdin.write('chantier/xyz')
+  await waitFor(lastFrame, 'chantier/xyz')
+  stdin.write('\r')
+  await until(() => calls.length === 1)
+  expect(calls).toEqual([['startNew', 'https://www.wrike.com/open.htm?id=1', undefined, 'chantier/xyz']])
+})
+
+test('Esc on the base field cancels without starting', async () => {
+  const { a, calls } = fakeActions()
+  const { stdin, lastFrame } = render(
+    <Cockpit repoPath="/r" name="demo" load={async () => []} actions={a} prCache={fakePrCache().cache} columns={140} />,
+  )
+  await waitFor(lastFrame, 'no missions')
+  stdin.write('+')
+  await waitFor(lastFrame, 'Wrike link')
+  stdin.write('https://www.wrike.com/open.htm?id=1')
+  await waitFor(lastFrame, 'id=1▏')
+  stdin.write('\r')
+  await waitFor(lastFrame, NOTE_LABEL)
+  stdin.write('\x13')
+  await waitFor(lastFrame, BASE_LABEL)
+  stdin.write('\u001b')
+  await waitFor(lastFrame, 'start cancelled')
+  expect(calls).toEqual([])
+  expect(lastFrame()).toContain('start cancelled')
 })
 
 test('+ then an empty link: no note field', async () => {
