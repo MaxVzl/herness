@@ -1,6 +1,6 @@
 {
   "name": "herness",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "private": true,
   "description": "Code agent orchestrator driven by code",
   "scripts": {

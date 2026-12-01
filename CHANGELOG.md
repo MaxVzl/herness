@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/MaxVzl/herness/compare/v0.9.1...v0.10.0) (2026-12-01)
+
+
+### Features
+
+* **mission-base-branch:** Mission base branch (`--base`) ([#48](https://github.com/MaxVzl/herness/issues/48)) ([0e09f49](https://github.com/MaxVzl/herness/commit/0e09f4902a1e9cd5b03471fed38d381d45a23213))
+
 ## [0.9.1](https://github.com/MaxVzl/herness/compare/v0.9.0...v0.9.1) (2026-12-01)
 
 
