@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { render } from '../../src/prompts/render.js'
 
 const SETS: Record<string, string[]> = {
-  orchestrator: ['id', 'request', 'requestFile', 'note', 'specPath', 'planPath', 'missionDir', 'mainBranch', 'preflight', 'language'],
+  orchestrator: ['id', 'request', 'requestFile', 'note', 'specPath', 'planPath', 'missionDir', 'mainBranch', 'preflight', 'language', 'conversation'],
   brief: ['taskBody', 'specPath', 'planPath', 'testCommand', 'commitFormat', 'forbidden', 'reportPath', 'language'],
   review: ['briefPath', 'reportPath', 'baseSha', 'headSha', 'diffPath', 'constraints', 'outPath'],
   rereview: ['briefPath', 'reportPath', 'baseSha', 'headSha', 'diffPath', 'constraints', 'findings', 'outPath'],
@@ -83,6 +83,12 @@ describe('render', () => {
     const out = await render('correction', full(SETS.correction!))
     expect(out).toContain('Append this report to the end of `<<reportPath>>`')
     expect(out).not.toContain('Write this report in')
+  })
+
+  it('renders the conversation rule in place of the old loose sentence', async () => {
+    const out = await render('orchestrator', { ...full(SETS.orchestrator!), conversation: 'RULE.' })
+    expect(out).toContain('then you stay available for the whole mission. RULE. Write the spec and the plan in')
+    expect(out).not.toContain('the language of the request at the start')
   })
 })
 

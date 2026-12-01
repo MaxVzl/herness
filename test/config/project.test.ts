@@ -71,6 +71,11 @@ test("language keeps a given value ('fr')", () => {
   expect(ProjectConfigSchema.parse({ ...demo, language: 'fr' }).language).toBe('fr')
 })
 
+test('conversationLanguage is optional, with no default', () => {
+  expect(ProjectConfigSchema.parse(demo).conversationLanguage).toBeUndefined()
+  expect(ProjectConfigSchema.parse({ ...demo, conversationLanguage: 'fr' }).conversationLanguage).toBe('fr')
+})
+
 test('no project: the message lists the folders searched', async () => {
   const err = await loadProjectConfig(repo).catch((e: Error) => e)
   expect(err).toBeInstanceOf(Error)

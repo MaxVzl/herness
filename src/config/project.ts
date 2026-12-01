@@ -13,6 +13,7 @@ export const ProjectConfigSchema = z.object({
   branchPrefixes: z.record(z.string(), z.string()),
   commitFormat: z.string(),
   language: z.string().default('en'),
+  conversationLanguage: z.string().optional(),
   forbiddenPaths: z.array(z.string()),
   forbiddenCommands: z.array(z.string()),
   prepare: z.array(z.string()),

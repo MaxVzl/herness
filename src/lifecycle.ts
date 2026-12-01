@@ -49,6 +49,15 @@ async function requestText(d: Request, e: Effects): Promise<string> {
   return `# ${issue.title}\n\n${issue.body}\n\n## Comments\n\n${comments}\n`
 }
 
+/** Rule telling the orchestrator which language to use when replying to the user. */
+export function conversationRule(code: string | undefined): string {
+  const trimmed = code?.trim() ?? ''
+  if (trimmed) {
+    return `You always reply to the user in the language whose code is \`${trimmed}\`: every message, including the ones that follow a \`[herness]\` message, whatever the language of the request, of this prompt or of the engine messages.`
+  }
+  return `You reply to the user in their language: the language of their own messages, or, at the start, the language of the request's content (the ticket text once read, not its link). Never infer it from this prompt or from \`[herness]\` messages, which are always in English. Keep it for every reply, including the ones that follow a \`[herness]\` message.`
+}
+
 /** Orchestrator system prompt; the slug (and therefore the exact paths) is known only after classification. */
 async function orchestratorPrompt(s: MissionState, d: Request, hasNote: boolean, cfg: ProjectConfig): Promise<string> {
   // The template places this value between backticks: no backtick here.
@@ -70,6 +79,7 @@ async function orchestratorPrompt(s: MissionState, d: Request, hasNote: boolean,
       ? cfg.preflight.map((p) => `  - ${p.label}: \`${p.command.join(' ')}\``).join('\n')
       : '  - (no preflight step in the project config)',
     language: cfg.language,
+    conversation: conversationRule(cfg.conversationLanguage),
   })
 }
 
