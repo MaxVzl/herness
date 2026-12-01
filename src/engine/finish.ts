@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Role } from '../agents/adapters.ts'
 import { diagnosticName, globalFixerName, globalReviewerName, preflightFixerName } from '../agents/names.ts'
-import { baseBranch, baseRef, fill, mainRef, type ProjectConfig } from '../config/project.ts'
+import { baseBranch, baseRef, fill, type ProjectConfig } from '../config/project.ts'
 import { markDone } from '../herdr/layout.ts'
 import { nextLoopRound } from '../mission/loop.ts'
 import { freshLoops, saveState, type MissionState, type PendingAsk, type PreflightResult, type PreflightState } from '../mission/state.ts'
@@ -731,10 +731,11 @@ export function specSummary(md: string): { title: string | undefined; context: s
 async function prBody(s: MissionState, cfg: ProjectConfig, context: string): Promise<string> {
   const P = s.loops.preflight
   const preflight = P.results.map((r) => {
-    const accepted = P.acceptedRed.includes(r.label) ? ' — already red on main, accepted' : r.note && r.exitCode !== 0 ? ` — ${r.note}` : ''
+    const accepted = P.acceptedRed.includes(r.label) ? ` — already red on ${baseBranch(s, cfg)}, accepted` : r.note && r.exitCode !== 0 ? ` — ${r.note}` : ''
     return `- ${r.label} ${r.exitCode === 0 ? '✓' : '✗'} (${formatDuration(r.durationMs)})${accepted}`
   })
   return render('pr-body', {
+    base: s.baseBranch ? `Base branch: \`${s.baseBranch}\`\n\n` : '',
     ticket: s.source.kind === 'text' ? 'written request' : s.source.ref,
     context: context || '(see the spec)',
     changes: s.tasks.map((t) => `- Task ${t.n}: ${t.title}`).join('\n') || '(no task)',
@@ -746,10 +747,11 @@ async function prBody(s: MissionState, cfg: ProjectConfig, context: string): Pro
 }
 
 /**
- * Step 10. Refused off the mission branch. The engine rebases the branch onto `origin/<main>` itself if
- * main has moved (conflict → rebase aborted and mission blocked); a head other than the one validated by the last
- * full preflight (rebase, resolved by hand) → preflight replayed. Then push and open the PR. Idempotent: a PR already
- * recorded or already open on GitHub is reused, an already pushed branch is not pushed again.
+ * Step 10. Refused off the mission branch, and off its base branch when one is set. The engine rebases the branch
+ * onto the mission base (`origin/<base>`) itself if the base branch has moved (conflict → rebase aborted and mission
+ * blocked); a head other than the one validated by the last full preflight (rebase, resolved by hand) → preflight
+ * replayed. Then push and open the PR against that base. Idempotent: a PR already recorded or already open on
+ * GitHub is reused, an already pushed branch is not pushed again.
  */
 export async function stepPr(s: MissionState, e: Effects, cfg: ProjectConfig): Promise<StepResult> {
   if (s.prUrl) {
@@ -760,18 +762,19 @@ export async function stepPr(s: MissionState, e: Effects, cfg: ProjectConfig): P
   const branch = s.branch
   if (!wt || !branch || !s.type || !s.slug) return block(s, e, 'PR impossible: worktree, branch, type or slug unknown')
   if (branch === cfg.mainBranch) return block(s, e, `PR refused: the mission branch is the main branch (${branch})`)
+  if (s.baseBranch && branch === s.baseBranch) return block(s, e, `PR refused: the mission branch is its base branch (${branch})`)
   const current = await e.git.currentBranch(wt)
   if (current !== branch) return block(s, e, `PR refused: the worktree is on ${current}, not on the mission branch ${branch}`)
-  const main = mainRef(cfg)
-  await e.git.fetchMain(wt, cfg.mainBranch)
-  if (!(await e.git.isAncestor(wt, main, 'HEAD'))) {
+  const base = baseRef(s, cfg)
+  await e.git.fetchMain(wt, baseBranch(s, cfg))
+  if (!(await e.git.isAncestor(wt, base, 'HEAD'))) {
     if (s.loops.prRebases >= 1) {
-      return block(s, e, `PR: main moved again during preflight; resume the mission to retry (${main} is not an ancestor of the branch after an automatic rebase and its preflight)`)
+      return block(s, e, `PR: the base branch moved again during preflight; resume the mission to retry (${base} is not an ancestor of the branch after an automatic rebase and its preflight)`)
     }
-    const r = await e.git.rebaseOnto(wt, main)
-    if (!r.ok) return block(s, e, `PR: conflict while rebasing the branch onto ${main}; rebase aborted, the branch is unchanged. Resolve the conflict, then resume the mission.`)
+    const r = await e.git.rebaseOnto(wt, base)
+    if (!r.ok) return block(s, e, `PR: conflict while rebasing the branch onto ${base}; rebase aborted, the branch is unchanged. Resolve the conflict, then resume the mission.`)
     s.loops.prRebases += 1
-    if (r.changedCode) log(s, e, `PR: branch rebased onto ${main}`)
+    if (r.changedCode) log(s, e, `PR: branch rebased onto ${base}`)
   }
   // Rebase (automatic or resolved by hand) or any other commit: only the head validated by preflight goes to the PR.
   const head = await e.git.headSha(wt)
@@ -782,7 +785,7 @@ export async function stepPr(s: MissionState, e: Effects, cfg: ProjectConfig): P
     s.loops.globalReview.reviewedSha = head
     return goto(s, e, 'preflight')
   }
-  if ((await e.git.unpushedCount(wt, main)) > 0) {
+  if ((await e.git.unpushedCount(wt, base)) > 0) {
     await e.git.push(wt, branch)
     log(s, e, `PR: branch ${branch} pushed`)
   } else {
@@ -796,7 +799,7 @@ export async function stepPr(s: MissionState, e: Effects, cfg: ProjectConfig): P
     const bodyFile = join(missionDir(s.id), 'pr-body.md')
     await mkdir(missionDir(s.id), { recursive: true })
     await writeFile(bodyFile, await prBody(s, cfg, spec.context))
-    url = await e.forge.createPr(wt, { base: cfg.mainBranch, title: `${s.type}(${s.slug}): ${spec.title ?? s.slug}`, bodyFile })
+    url = await e.forge.createPr(wt, { base: baseBranch(s, cfg), title: `${s.type}(${s.slug}): ${spec.title ?? s.slug}`, bodyFile })
   }
   s.prUrl = url
   log(s, e, `PR open: ${url}`)

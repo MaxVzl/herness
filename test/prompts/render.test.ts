@@ -11,7 +11,7 @@ const SETS: Record<string, string[]> = {
   'global-review': ['baseSha', 'headSha', 'diffPath', 'specPath', 'planPath', 'constraints', 'outPath'],
   diagnostic: ['logPath', 'outPath'],
   init: ['repoPath', 'configFile', 'configDir'],
-  'pr-body': ['ticket', 'context', 'changes', 'tests', 'preflight', 'specFile', 'planFile'],
+  'pr-body': ['base', 'ticket', 'context', 'changes', 'tests', 'preflight', 'specFile', 'planFile'],
 }
 
 const full = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, `<<${k}>>`]))
